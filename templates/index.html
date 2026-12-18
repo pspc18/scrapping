@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lead Scrapping · CRM Enquiries</title>
+<link href="/static/vendor/bootstrap.min.css" rel="stylesheet">
+<link href="/static/vendor/bootstrap-icons.min.css" rel="stylesheet">
+<style>
+  :root { --brand:#1f6f5c; --brand-2:#e9f5f1; }
+  body { background:#f4f6f5; font-size:14px; }
+  .navbar { background:var(--brand); }
+  .stat { background:#fff; border-radius:10px; padding:14px 16px; border:1px solid #e3e8e6; }
+  .stat .n { font-size:24px; font-weight:700; color:var(--brand); }
+  .stat .l { color:#6b7672; font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  .card { border:1px solid #e3e8e6; border-radius:10px; }
+  .table td, .table th { vertical-align:middle; }
+  .table thead th { background:var(--brand-2); font-size:12px; text-transform:uppercase; color:#38504a; white-space:nowrap; }
+  .firm { font-weight:600; }
+  .addr { color:#6b7672; font-size:12px; max-width:340px; }
+  .wa-btn { background:#25d366; color:#fff; border:none; }
+  .wa-btn:hover { background:#1ebe5a; color:#fff; }
+  .badge-verified { background:#25d366; } .badge-probable { background:#f0ad4e; }
+  .nav-tabs .nav-link.active { color:var(--brand); font-weight:600; }
+  .btn-brand { background:var(--brand); color:#fff; } .btn-brand:hover { background:#18594a; color:#fff; }
+  #jobLog { background:#111; color:#b8f5d0; font-family:Consolas,monospace; font-size:12px; height:300px; overflow:auto; white-space:pre-wrap; border-radius:8px; padding:10px; }
+  .progress { height:10px; }
+  select[multiple] { height:180px; }
+</style>
+</head>
+<body>
+<nav class="navbar navbar-dark mb-3">
+  <div class="container-fluid">
+    <span class="navbar-brand"><i class="bi bi-radar"></i> Lead Scrapping Tool</span>
+    <span class="text-white-50 small">Direct CRM Sync &middot; <code>enquiries</code> table</span>
+  </div>
+</nav>
+
+<div class="container-fluid px-4">
+  <!-- stats -->
+  <div class="row g-3 mb-3" id="stats">
+    <div class="col-6 col-md-2"><div class="stat"><div class="n" id="sTotal">0</div><div class="l">Total enquiries</div></div></div>
+    <div class="col-6 col-md-2"><div class="stat"><div class="n" id="sWaV">0</div><div class="l">WhatsApp verified</div></div></div>
+    <div class="col-6 col-md-2"><div class="stat"><div class="n" id="sWaP">0</div><div class="l">WhatsApp probable</div></div></div>
+    <div class="col-6 col-md-2"><div class="stat"><div class="n" id="sPhone">0</div><div class="l">With mobile</div></div></div>
+    <div class="col-6 col-md-2"><div class="stat"><div class="n" id="sEmail">0</div><div class="l">With email</div></div></div>
+    <div class="col-6 col-md-2"><div class="stat"><div class="n" id="sDepts">0</div><div class="l">Departments</div></div></div>
+  </div>
+
+  <ul class="nav nav-tabs mb-3">
+    <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabLeads"><i class="bi bi-people"></i> Enquiries</button></li>
+    <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabScrape"><i class="bi bi-search"></i> Scrape new leads</button></li>
+    <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabJobs" id="jobsTabBtn"><i class="bi bi-activity"></i> Jobs <span class="badge bg-success d-none" id="runningBadge">running</span></button></li>
+  </ul>
+
+  <div class="tab-content">
+    <!-- ================= LEADS (ENQUIRIES) ================= -->
+    <div class="tab-pane fade show active" id="tabLeads">
+      <div class="card mb-3"><div class="card-body">
+        <div class="row g-2 align-items-end">
+          <div class="col-md-2"><label class="form-label small">Department</label>
+            <select id="fDept" class="form-select form-select-sm"><option value="">All departments</option></select></div>
+          <div class="col-md-2"><label class="form-label small">Lead From</label>
+            <select id="fLeadFrom" class="form-select form-select-sm"><option value="">All sources</option></select></div>
+          <div class="col-md-2"><label class="form-label small">WhatsApp</label>
+            <select id="fWa" class="form-select form-select-sm">
+              <option value="">All</option><option value="any">Has WhatsApp</option>
+              <option value="verified">Verified only</option><option value="probable">Probable only</option><option value="none">No WhatsApp</option>
+            </select></div>
+          <div class="col-md-3"><label class="form-label small">Search</label>
+            <input id="fQ" class="form-control form-control-sm" placeholder="Name, mobile, city, address, remark..."></div>
+          <div class="col-md-1"><label class="form-label small">Sort</label>
+            <select id="fSort" class="form-select form-select-sm"><option value="newest">Newest</option><option value="updated">Updated</option><option value="name">Name</option></select></div>
+          <div class="col-md-2 d-flex gap-3 pb-1">
+            <div class="form-check"><input class="form-check-input" type="checkbox" id="fPhone"><label class="form-check-label small" for="fPhone">Has mobile</label></div>
+            <div class="form-check"><input class="form-check-input" type="checkbox" id="fEmail"><label class="form-check-label small" for="fEmail">Has email</label></div>
+          </div>
+          <div class="col-md-12 text-end">
+            <button class="btn btn-sm btn-outline-secondary" id="btnReset"><i class="bi bi-x-circle"></i> Reset</button>
+            <a class="btn btn-sm btn-outline-success" id="btnCsv"><i class="bi bi-filetype-csv"></i> CSV</a>
+            <a class="btn btn-sm btn-brand" id="btnXlsx"><i class="bi bi-file-earmark-excel"></i> Excel</a>
+          </div>
+        </div>
+      </div></div>
+
+      <div class="card"><div class="table-responsive">
+        <table class="table table-hover mb-0">
+          <thead><tr><th>#</th><th>Name / Address</th><th>WhatsApp</th><th>Mobile / Email</th><th>Department</th><th>Location</th><th>Lead From</th><th></th></tr></thead>
+          <tbody id="leadRows"><tr><td colspan="8" class="text-center text-muted py-5">Loading...</td></tr></tbody>
+        </table>
+      </div>
+      <div class="card-footer d-flex justify-content-between align-items-center">
+        <span class="small text-muted" id="pageInfo"></span>
+        <div class="d-flex gap-2 align-items-center">
+          <select id="perPage" class="form-select form-select-sm" style="width:auto"><option>25</option><option selected>50</option><option>100</option><option>250</option></select>
+          <button class="btn btn-sm btn-outline-secondary" id="prevPg"><i class="bi bi-chevron-left"></i></button>
+          <button class="btn btn-sm btn-outline-secondary" id="nextPg"><i class="bi bi-chevron-right"></i></button>
+        </div>
+      </div></div>
+    </div>
+
+    <!-- ================= SCRAPE ================= -->
+    <div class="tab-pane fade" id="tabScrape">
+      <div class="row g-3">
+        <div class="col-lg-7"><div class="card"><div class="card-body">
+          <h6 class="mb-3">Where to search</h6>
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label small">Countries (Ctrl+click for multiple)</label>
+              <input class="form-control form-control-sm mb-1" id="cSearch" placeholder="Type to filter countries...">
+              <select id="sCountries" class="form-select form-select-sm" multiple></select>
+              <div class="form-check mt-1"><input class="form-check-input" type="checkbox" id="sWorld"><label class="form-check-label small" for="sWorld">Whole world (all countries &ndash; takes many hours)</label></div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label small">State <span class="text-muted">(optional, single country only)</span></label>
+              <select id="sState" class="form-select form-select-sm mb-2" disabled><option value="">All states</option></select>
+              <label class="form-label small">District <span class="text-muted">(optional)</span></label>
+              <select id="sDistrict" class="form-select form-select-sm mb-2" disabled><option value="">All districts</option></select>
+              <label class="form-label small">City / Area <span class="text-muted">(optional, e.g. Kota, Mukherjee Nagar)</span></label>
+              <input id="sCity" class="form-control form-control-sm mb-2" placeholder="Leave blank to scan whole district/state">
+              <div class="form-check"><input class="form-check-input" type="checkbox" id="sSplit" checked><label class="form-check-label small" for="sSplit">Scan district by district (accurate district tagging)</label></div>
+              <label class="form-label small mt-2">District admin level <span class="text-muted">(auto if blank; India=5, USA=6)</span></label>
+              <input id="sLevel" type="number" min="3" max="10" class="form-control form-control-sm" placeholder="auto">
+            </div>
+          </div>
+          <hr>
+          <h6 class="mb-2">Business Type / CRM Department</h6>
+          <div class="row g-2 mb-3">
+            <div class="col-md-7">
+              <select id="sBType" class="form-select form-select-sm">
+                {% for key, p in presets.items() %}
+                <option value="{{ key }}" {{ 'selected' if key == 'library' else '' }}>{{ p.label }}</option>
+                {% endfor %}
+                <option value="custom">Custom Business Type...</option>
+              </select>
+            </div>
+            <div class="col-md-5 d-none" id="customBTypeWrap">
+              <input id="sCustomBType" class="form-control form-control-sm" placeholder="Category name (e.g. coaching)">
+            </div>
+          </div>
+          <h6 class="mb-3">Data source</h6>
+          <div class="d-flex flex-wrap gap-4 mb-2">
+            <div class="form-check"><input class="form-check-input" type="radio" name="src" value="gmaps_free" id="srcGFree" checked><label class="form-check-label" for="srcGFree">Google Maps <span class="badge bg-success">FREE &middot; Best</span></label></div>
+            <div class="form-check"><input class="form-check-input" type="radio" name="src" value="osm" id="srcOsm"><label class="form-check-label" for="srcOsm">OpenStreetMap <span class="badge bg-secondary">free</span></label></div>
+            <div class="form-check"><input class="form-check-input" type="radio" name="src" value="google" id="srcG" {{ '' if has_google else 'disabled' }}><label class="form-check-label" for="srcG">Google Places API</label></div>
+            <div class="form-check"><input class="form-check-input" type="radio" name="src" value="both" id="srcB" {{ '' if has_google else 'disabled' }}><label class="form-check-label" for="srcB">OSM + Paid API</label></div>
+          </div>
+          <label class="form-label small">Search keywords (one per line)</label>
+          <textarea id="sKeywords" class="form-control form-control-sm mb-2" rows="6"></textarea>
+          <div class="form-check"><input class="form-check-input" type="checkbox" id="sCrawl" checked><label class="form-check-label small" for="sCrawl">Visit each lead's website to find WhatsApp (wa.me) links &amp; email</label></div>
+          <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="sOnlyPhone"><label class="form-check-label small" for="sOnlyPhone">Save only leads that have a phone / WhatsApp number</label></div>
+          <button class="btn btn-brand" id="btnStart"><i class="bi bi-play-fill"></i> Start scraping</button>
+          <span id="startMsg" class="ms-2 small"></span>
+        </div></div></div>
+        <div class="col-lg-5"><div class="card"><div class="card-body small">
+          <h6>How it works</h6>
+          <ul class="ps-3">
+            <li><b>Direct CRM Mapping</b>: Every scrapped lead is saved directly into the <code>enquiries</code> table (with <code>mobile</code>, <code>mobile2</code>, <code>email</code>, <code>address</code>, <code>department_id</code>, <code>lead_from</code>, <code>remark</code>, <code>message</code>).</li>
+            <li><b>OpenStreetMap / Google Maps</b>: Scrapes business name, phone, address, website, rating &amp; coordinates.</li>
+            <li><b>WhatsApp</b>: <span class="badge badge-verified">verified</span> = found via wa.me/tag; <span class="badge badge-probable">probable</span> = mobile number.</li>
+            <li>Duplicates are merged automatically by <code>mobile</code> or firm+location.</li>
+          </ul>
+        </div></div></div>
+      </div>
+    </div>
+
+    <!-- ================= JOBS ================= -->
+    <div class="tab-pane fade" id="tabJobs">
+      <div class="row g-3">
+        <div class="col-lg-6"><div class="card"><div class="table-responsive">
+          <table class="table table-sm mb-0"><thead><tr><th>ID</th><th>Target</th><th>Status</th><th style="width:140px">Progress</th><th>Found</th><th>New</th><th></th></tr></thead>
+          <tbody id="jobRows"></tbody></table>
+        </div></div></div>
+        <div class="col-lg-6"><div class="card"><div class="card-body">
+          <div class="d-flex justify-content-between mb-2"><h6 class="mb-0" id="logTitle">Job log</h6>
+            <button class="btn btn-sm btn-outline-danger d-none" id="btnStop"><i class="bi bi-stop-fill"></i> Stop</button></div>
+          <div id="jobLog">Select a job...</div>
+        </div></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- lead edit modal -->
+<div class="modal fade" id="leadModal" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
+  <div class="modal-header"><h6 class="modal-title" id="mTitle"></h6><button class="btn-close" data-bs-dismiss="modal"></button></div>
+  <div class="modal-body">
+    <label class="form-label small">Name / Firm</label><input id="mName" class="form-control form-control-sm mb-2">
+    <div class="row g-2 mb-2">
+      <div class="col-6"><label class="form-label small">Mobile</label><input id="mMobile" class="form-control form-control-sm"></div>
+      <div class="col-6"><label class="form-label small">Mobile 2 / WhatsApp</label><input id="mMobile2" class="form-control form-control-sm"></div>
+    </div>
+    <div class="row g-2 mb-2">
+      <div class="col-6"><label class="form-label small">Email</label><input id="mEmail" class="form-control form-control-sm"></div>
+      <div class="col-6"><label class="form-label small">Department</label>
+        <select id="mDept" class="form-select form-select-sm">
+          {% for did, dname in departments.items() %}
+          <option value="{{ did }}">{{ dname }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+    <label class="form-label small">Address</label><textarea id="mAddress" class="form-control form-control-sm mb-2" rows="2"></textarea>
+    <label class="form-label small">Remark</label><textarea id="mRemark" class="form-control form-control-sm mb-2" rows="2"></textarea>
+    <label class="form-label small">Message / Notes</label><textarea id="mMessage" class="form-control form-control-sm" rows="2"></textarea>
+  </div>
+  <div class="modal-footer"><button class="btn btn-sm btn-outline-danger me-auto" id="mDelete"><i class="bi bi-trash"></i></button><button class="btn btn-sm btn-brand" id="mSave">Save</button></div>
+</div></div></div>
+
+<script src="/static/vendor/bootstrap.bundle.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => (s ?? '').toString().replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let page = 1, total = 0, rowsCache = {}, countries = [], currentJob = null, editing = null;
+
+async function api(url, opts) {
+  const r = await fetch(url, opts);
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+  return d;
+}
+function fillSelect(sel, items, allLabel) {
+  const keep = sel.value;
+  sel.innerHTML = `<option value="">${allLabel}</option>` + items.map(v => {
+    if (typeof v === 'object' && v !== null) return `<option value="${esc(v.id)}">${esc(v.name)}</option>`;
+    return `<option value="${esc(v)}">${esc(v)}</option>`;
+  }).join('');
+  if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
+  sel.disabled = !items.length;
+}
+
+/* ---------------- leads ---------------- */
+function filterParams() {
+  const p = new URLSearchParams();
+  const add = (k, v) => { if (v) p.set(k, v); };
+  add('department_id', $('fDept').value);
+  add('lead_from', $('fLeadFrom').value);
+  add('whatsapp', $('fWa').value);
+  add('q', $('fQ').value.trim());
+  if ($('fPhone').checked) p.set('has_phone', '1');
+  if ($('fEmail').checked) p.set('has_email', '1');
+  return p;
+}
+async function loadFilters() {
+  const d = await api('/api/filters');
+  fillSelect($('fDept'), d.departments || [], 'All departments');
+  fillSelect($('fLeadFrom'), d.lead_from || [], 'All sources');
+  $('fDept').disabled = false;
+  $('fLeadFrom').disabled = false;
+}
+async function loadLeads() {
+  const p = filterParams();
+  p.set('page', page); p.set('per_page', $('perPage').value); p.set('sort', $('fSort').value);
+  const d = await api('/api/leads?' + p);
+  total = d.total; rowsCache = {};
+  const start = (page - 1) * d.per_page;
+  $('leadRows').innerHTML = d.rows.length ? d.rows.map((r, i) => {
+    rowsCache[r.id] = r;
+    const waNum = r.whatsapp_number || r.mobile2 || r.mobile;
+    const waDigits = (waNum || '').replace(/\D/g, '');
+    const waHref = waDigits.length === 10 ? `91${waDigits}` : waDigits;
+    const wa = waDigits
+      ? `<a class="btn btn-sm wa-btn" target="_blank" href="https://wa.me/${waHref}"><i class="bi bi-whatsapp"></i> ${esc(waNum)}</a>
+         <div><span class="badge badge-${esc(r.whatsapp_status || 'probable')}">${esc(r.whatsapp_status || 'probable')}</span></div>`
+      : '<span class="text-muted">&ndash;</span>';
+    const links = [
+      r.website ? `<a href="${esc(r.website)}" target="_blank" title="Website"><i class="bi bi-globe"></i></a>` : '',
+      r.maps_url ? `<a href="${esc(r.maps_url)}" target="_blank" title="Google Maps"><i class="bi bi-geo-alt"></i></a>` : '',
+    ].join(' ');
+    const loc = [r.city, r.district, r.state].filter(Boolean).join(', ');
+    return `<tr>
+      <td class="text-muted">${start + i + 1}</td>
+      <td><div class="firm">${esc(r.name)} ${links}</div><div class="addr">${esc(r.address || '')}</div>
+          ${r.category ? `<span class="small text-muted me-2">${esc(r.category)}</span>` : ''}
+          ${r.rating ? `<span class="small text-warning"><i class="bi bi-star-fill"></i> ${esc(r.rating)} (${esc(r.reviews || 0)})</span>` : ''}</td>
+      <td>${wa}</td>
+      <td>${r.mobile ? `<a href="tel:${esc(r.mobile)}">${esc(r.mobile)}</a>` : '<span class="text-muted">&ndash;</span>'}
+          ${r.mobile2 ? `<div class="small text-muted">${esc(r.mobile2)}</div>` : ''}
+          ${r.email ? `<div class="small"><a href="mailto:${esc(r.email)}">${esc(r.email)}</a></div>` : ''}</td>
+      <td><span class="badge text-bg-secondary">${esc(r.department_label || 'Custom')}</span></td>
+      <td class="small">${esc(loc || '-')}</td>
+      <td class="small text-muted">${esc(r.lead_from || '-')}</td>
+      <td><button class="btn btn-sm btn-outline-secondary" onclick="editLead(${r.id})"><i class="bi bi-pencil"></i></button></td></tr>`;
+  }).join('') : '<tr><td colspan="8" class="text-center text-muted py-5">No enquiries yet. Go to "Scrape new leads" tab.</td></tr>';
+  const pages = Math.max(1, Math.ceil(total / d.per_page));
+  $('pageInfo').textContent = `${total.toLocaleString()} enquiries · page ${page} of ${pages}`;
+  $('prevPg').disabled = page <= 1; $('nextPg').disabled = page >= pages;
+  $('btnCsv').href = '/api/export?format=csv&' + filterParams();
+  $('btnXlsx').href = '/api/export?format=xlsx&' + filterParams();
+  loadStats();
+}
+async function loadStats() {
+  const s = await api('/api/stats?' + filterParams());
+  $('sTotal').textContent = s.total.toLocaleString();
+  $('sWaV').textContent = s.wa_verified.toLocaleString();
+  $('sWaP').textContent = s.wa_probable.toLocaleString();
+  $('sPhone').textContent = s.with_phone.toLocaleString();
+  $('sEmail').textContent = s.with_email.toLocaleString();
+  $('sDepts').textContent = s.departments;
+}
+const reload = () => { page = 1; loadLeads(); };
+['fDept','fLeadFrom','fWa','fSort','fPhone','fEmail','perPage'].forEach(id => $(id).onchange = reload);
+let qT; $('fQ').oninput = () => { clearTimeout(qT); qT = setTimeout(reload, 350); };
+$('prevPg').onclick = () => { page--; loadLeads(); };
+$('nextPg').onclick = () => { page++; loadLeads(); };
+$('btnReset').onclick = async () => {
+  ['fDept','fLeadFrom','fWa','fQ'].forEach(id => $(id).value = '');
+  $('fPhone').checked = $('fEmail').checked = false;
+  await loadFilters(); reload();
+};
+
+const modal = new bootstrap.Modal($('leadModal'));
+function editLead(id) {
+  const r = rowsCache[id]; editing = id;
+  $('mTitle').textContent = r.name;
+  $('mName').value = r.name || '';
+  $('mMobile').value = r.mobile || '';
+  $('mMobile2').value = r.mobile2 || '';
+  $('mEmail').value = r.email || '';
+  $('mDept').value = r.department_id || '7';
+  $('mAddress').value = r.address || '';
+  $('mRemark').value = r.remark || '';
+  $('mMessage').value = r.message || '';
+  modal.show();
+}
+$('mSave').onclick = async () => {
+  const body = {
+    name: $('mName').value.trim(),
+    mobile: $('mMobile').value.trim() || null,
+    mobile2: $('mMobile2').value.trim() || null,
+    email: $('mEmail').value.trim() || null,
+    department_id: $('mDept').value,
+    address: $('mAddress').value.trim() || null,
+    remark: $('mRemark').value.trim() || null,
+    message: $('mMessage').value.trim() || null,
+  };
+  await api('/api/leads/' + editing, {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  modal.hide(); loadLeads();
+};
+$('mDelete').onclick = async () => {
+  if (!confirm('Delete this enquiry?')) return;
+  await api('/api/leads/' + editing, {method: 'DELETE'}); modal.hide(); loadLeads();
+};
+
+/* ---------------- scrape form ---------------- */
+function renderCountries() {
+  const f = $('cSearch').value.toLowerCase(), sel = [...$('sCountries').selectedOptions].map(o => o.value);
+  $('sCountries').innerHTML = countries.filter(c => !f || c.name.toLowerCase().includes(f) || c.code.toLowerCase() === f || sel.includes(c.code))
+    .map(c => `<option value="${c.code}" ${sel.includes(c.code) ? 'selected' : ''}>${esc(c.name)} (${c.code})</option>`).join('');
+}
+$('cSearch').oninput = renderCountries;
+$('sWorld').onchange = () => { $('sCountries').disabled = $('cSearch').disabled = $('sWorld').checked; updateStates(); };
+$('sCountries').onchange = updateStates;
+async function updateStates() {
+  const sel = [...$('sCountries').selectedOptions].map(o => o.value);
+  fillSelect($('sDistrict'), [], 'All districts');
+  if (sel.length !== 1 || $('sWorld').checked) { fillSelect($('sState'), [], 'All states'); return; }
+  $('sState').innerHTML = '<option>Loading states from OpenStreetMap...</option>';
+  try { fillSelect($('sState'), await api('/api/admin-areas?country=' + sel[0]), 'All states'); }
+  catch (e) { fillSelect($('sState'), [], 'All states (could not load: ' + e.message + ')'); }
+}
+$('sState').onchange = async () => {
+  const cc = $('sCountries').value, st = $('sState').value;
+  if (!st) { fillSelect($('sDistrict'), [], 'All districts'); return; }
+  $('sDistrict').innerHTML = '<option>Loading districts...</option>';
+  try { fillSelect($('sDistrict'), await api(`/api/admin-areas?country=${cc}&state=${encodeURIComponent(st)}&level=${$('sLevel').value}`), 'All districts'); }
+  catch (e) { fillSelect($('sDistrict'), [], 'All districts'); }
+};
+$('sLevel').onchange = () => $('sState').onchange();
+const PRESETS = {{ presets | tojson_safe | safe }};
+function syncBusinessKeywords() {
+  const v = $('sBType').value;
+  $('customBTypeWrap').classList.toggle('d-none', v !== 'custom');
+  if (PRESETS[v]) {
+    $('sKeywords').value = PRESETS[v].keywords.join('\n');
+  } else if (v === 'custom') {
+    const customName = $('sCustomBType').value.trim();
+    $('sKeywords').value = customName || '';
+    $('sKeywords').placeholder = 'Enter search keywords (one per line)...';
+  }
+}
+$('sBType').onchange = () => {
+  delete $('sKeywords').dataset.userEdited;
+  syncBusinessKeywords();
+};
+$('sCustomBType').oninput = () => {
+  if ($('sBType').value === 'custom' && !$('sKeywords').dataset.userEdited) {
+    $('sKeywords').value = $('sCustomBType').value.trim();
+  }
+};
+$('sKeywords').oninput = () => { $('sKeywords').dataset.userEdited = '1'; };
+syncBusinessKeywords();
+$('btnStart').onclick = async () => {
+  const bt = $('sBType').value === 'custom' ? ($('sCustomBType').value.trim().toLowerCase() || 'custom') : $('sBType').value;
+  const body = {
+    countries: $('sWorld').checked ? ['ALL'] : [...$('sCountries').selectedOptions].map(o => o.value),
+    state: $('sState').value, district: $('sDistrict').value, city: $('sCity').value.trim(),
+    business_type: bt,
+    source: document.querySelector('input[name=src]:checked').value,
+    split_districts: $('sSplit').checked, district_level: $('sLevel').value || null,
+    keywords: $('sKeywords').value.split('\n'), crawl_websites: $('sCrawl').checked, only_with_phone: $('sOnlyPhone').checked,
+  };
+  if ($('sWorld').checked && !confirm('Whole-world scraping takes many hours. Continue?')) return;
+  try {
+    const d = await api('/api/jobs', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+    $('startMsg').innerHTML = `<span class="text-success">Job #${d.job_id} started</span>`;
+    currentJob = d.job_id; bootstrap.Tab.getOrCreateInstance($('jobsTabBtn')).show(); loadJobs(); schedulePoll(5000);
+  } catch (e) { $('startMsg').innerHTML = `<span class="text-danger">${esc(e.message)}</span>`; }
+};
+
+/* ---------------- jobs ---------------- */
+const statusColor = {running: 'primary', done: 'success', failed: 'danger', stopped: 'secondary', queued: 'info'};
+async function loadJobs() {
+  const js = await api('/api/jobs');
+  $('runningBadge').classList.toggle('d-none', !js.some(j => j.status === 'running'));
+  $('jobRows').innerHTML = js.map(j => {
+    const p = JSON.parse(j.params || '{}');
+    const target = [p.district, p.state, (p.countries || []).join(',')].filter(Boolean).join(', ') + ` · ${p.source}`;
+    return `<tr style="cursor:pointer" onclick="showJob(${j.id})" class="${j.id === currentJob ? 'table-active' : ''}">
+      <td>${j.id}</td><td class="small">${esc(target)}</td>
+      <td><span class="badge bg-${statusColor[j.status]}">${j.status}</span></td>
+      <td><div class="progress"><div class="progress-bar bg-success" style="width:${j.progress}%"></div></div><span class="small text-muted">${j.progress}%</span></td>
+      <td>${j.found}</td><td>${j.inserted}</td><td></td></tr>`;
+  }).join('') || '<tr><td colspan="7" class="text-muted text-center py-4">No jobs yet</td></tr>';
+  if (currentJob) showJob(currentJob, true);
+}
+async function showJob(id, silent) {
+  currentJob = id;
+  const j = await api('/api/jobs/' + id);
+  $('logTitle').textContent = `Job #${id} — ${j.status}`;
+  const box = $('jobLog'), atBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 20;
+  box.textContent = j.log || '(waiting...)';
+  if (atBottom || !silent) box.scrollTop = box.scrollHeight;
+  $('btnStop').classList.toggle('d-none', j.status !== 'running');
+}
+$('btnStop').onclick = async () => { await api(`/api/jobs/${currentJob}/stop`, {method: 'POST'}); loadJobs(); };
+let pollTimer = null;
+function schedulePoll(ms) {
+  clearTimeout(pollTimer);
+  pollTimer = setTimeout(async () => {
+    if (document.hidden) { schedulePoll(15000); return; }
+    const wasRunning = !$('runningBadge').classList.contains('d-none');
+    try {
+      await loadJobs();
+      const isRunning = !$('runningBadge').classList.contains('d-none');
+      if (wasRunning) { await loadFilters(); await loadLeads(); }
+      schedulePoll(isRunning ? 5000 : 60000);
+    } catch (e) {
+      schedulePoll(30000);
+    }
+  }, ms);
+}
+$('jobsTabBtn').addEventListener('shown.bs.tab', () => { loadJobs().catch(() => {}); });
+
+/* ---------------- init ---------------- */
+(async () => {
+  try {
+    countries = await api('/static/countries.json'); renderCountries();
+    await loadFilters(); await loadLeads(); await loadJobs();
+    const isRunning = !$('runningBadge').classList.contains('d-none');
+    schedulePoll(isRunning ? 5000 : 60000);
+  } catch (e) {
+    $('leadRows').innerHTML = `<tr><td colspan="8" class="text-center text-danger py-4">${esc(e.message)}</td></tr>`;
+    schedulePoll(30000);
+  }
+})();
+</script>
+</body>
+</html>

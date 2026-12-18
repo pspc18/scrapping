@@ -1,0 +1,9 @@
+flask>=3.0
+pymysql>=1.1
+cryptography>=42.0
+requests>=2.31
+phonenumbers>=8.13
+openpyxl>=3.1
+beautifulsoup4>=4.12
+python-dotenv>=1.0
+playwright>=1.40
