@@ -437,7 +437,7 @@ $('btnStart').onclick = async () => {
   if ($('sWorld').checked && !confirm('Whole-world scraping takes many hours. Continue?')) return;
   try {
     const d = await api('/api/jobs', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
-    $('startMsg').innerHTML = `<span class="text-success">Job #${d.job_id} started</span>`;
+    $('startMsg').innerHTML = `<span class="text-success">Job #${d.job_id} started (background me chal raha hai — browser band kar sakte hain)</span>`;
     currentJob = d.job_id; bootstrap.Tab.getOrCreateInstance($('jobsTabBtn')).show(); loadJobs(); schedulePoll(5000);
   } catch (e) { $('startMsg').innerHTML = `<span class="text-danger">${esc(e.message)}</span>`; }
 };

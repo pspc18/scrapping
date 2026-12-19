@@ -2,9 +2,12 @@
 
 Run:  python app.py   then open http://127.0.0.1:5000
 """
+import atexit
 import csv
 import io
 import json
+import os
+import sys
 from datetime import datetime
 
 from flask import Flask, jsonify, render_template, request, send_file, Response
@@ -325,7 +328,28 @@ def tojson_safe(v):
     return json.dumps(v)
 
 
+@app.get("/health")
+def health():
+    return jsonify({"status": "ok", "pid": os.getpid()})
+
+
 if __name__ == "__main__":
+    data_dir = os.path.join(config.BASE_DIR, "data")
+    os.makedirs(data_dir, exist_ok=True)
+
+    # pythonw.exe sets stdout/stderr to None; redirect to data/server.log so print() and Flask logs never fail
+    if "--background" in sys.argv or sys.stdout is None or sys.stderr is None:
+        log_path = os.path.join(data_dir, "server.log")
+        log_file = open(log_path, "a", encoding="utf-8", buffering=1)
+        sys.stdout = log_file
+        sys.stderr = log_file
+
+    pid_path = os.path.join(data_dir, "server.pid")
+    with open(pid_path, "w", encoding="utf-8") as pf:
+        pf.write(str(os.getpid()))
+    atexit.register(lambda: os.path.exists(pid_path) and os.remove(pid_path))
+
+    print(f"[{datetime.now():%Y-%m-%d %H:%M:%S}] Starting Lead Scrapping server (PID {os.getpid()})...")
     print(f"Connecting to MySQL '{config.DB_NAME}' (CRM `pre_leads` table)...")
     db.init_db()
     jobs.mark_orphans()
