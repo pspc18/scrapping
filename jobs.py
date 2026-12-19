@@ -1,4 +1,4 @@
-"""Background scrape jobs (run in threads, progress stored in MySQL table scrape_jobs)."""
+"""Background scrape jobs (run in threads, progress & checkpoints stored in persistent local_store)."""
 import json
 import os
 import threading
@@ -7,6 +7,7 @@ from datetime import datetime
 
 import config
 import db
+import local_store
 from scrapers import osm, google_places, gmaps_free, website
 from scrapers.phone_utils import pick_numbers, normalize
 
@@ -22,24 +23,78 @@ class JobStopped(Exception):
     pass
 
 
+def _job_target_label(params):
+    parts = [params.get("city"), params.get("district"), params.get("state")]
+    clean = [p for p in parts if p]
+    if not clean:
+        cs = params.get("countries") or []
+        clean = [",".join(cs[:3]) + ("..." if len(cs) > 3 else "")]
+    return ", ".join(clean)
+
+
 class Job:
-    def __init__(self, job_id, params):
+    def __init__(self, job_id, params, resume_row=None):
         self.id = job_id
         self.p = params
-        self.lines = []
-        self.found = self.inserted = self.updated = 0
+        if resume_row:
+            raw_log = resume_row.get("log") or ""
+            self.lines = raw_log.splitlines()[-400:] if raw_log else []
+            self.found = int(resume_row.get("found") or 0)
+            self.inserted = int(resume_row.get("inserted") or 0)
+            self.updated = int(resume_row.get("updated") or 0)
+            self.batch_id = resume_row.get("batch_id")
+            self.batch_label = resume_row.get("batch_label")
+            try:
+                self.checkpoint = json.loads(resume_row.get("checkpoint") or "{}")
+            except Exception:
+                self.checkpoint = {}
+        else:
+            self.lines = []
+            self.found = self.inserted = self.updated = 0
+            self.batch_id = None
+            self.batch_label = None
+            self.checkpoint = {}
+
+        if not self.batch_id or not self.batch_label:
+            bid, blbl = db.make_batch_info(
+                params.get("business_type"),
+                _job_target_label(params),
+            )
+            self.batch_id = self.batch_id or bid
+            self.batch_label = self.batch_label or blbl
+            local_store.update_job(self.id, batch_id=self.batch_id, batch_label=self.batch_label)
 
     # ---------------- logging / progress ----------------
     def log(self, msg):
         line = f"[{datetime.now():%H:%M:%S}] {msg}"
         print(f"job#{self.id} {line}")
         self.lines = (self.lines + [line])[-400:]
-        db.execute("UPDATE scrape_jobs SET log=%s, message=%s, found=%s, inserted=%s, updated=%s WHERE id=%s",
-                   ("\n".join(self.lines), msg[:500], self.found, self.inserted, self.updated, self.id))
+        local_store.update_job(
+            self.id,
+            log="\n".join(self.lines),
+            message=msg[:500],
+            found=self.found,
+            inserted=self.inserted,
+            updated=self.updated,
+        )
 
     def progress(self, done, total):
         pct = int(done * 100 / total) if total else 100
-        db.execute("UPDATE scrape_jobs SET progress=%s WHERE id=%s", (pct, self.id))
+        local_store.update_job(self.id, progress=pct)
+
+    def save_checkpoint(self, country_idx, loc_idx, kw_idx=-1):
+        self.checkpoint = {
+            "country_idx": country_idx,
+            "loc_idx": loc_idx,
+            "kw_idx": kw_idx,
+        }
+        local_store.update_job(
+            self.id,
+            checkpoint=json.dumps(self.checkpoint),
+            found=self.found,
+            inserted=self.inserted,
+            updated=self.updated,
+        )
 
     def check_stop(self):
         if _stop_flags.get(self.id) and _stop_flags[self.id].is_set():
@@ -56,7 +111,6 @@ class Job:
         if want_city:
             return [{"area_id": None, "state": want_state, "district": want_dist or want_city, "city": want_city}]
 
-        # Fast offline path for India when using Google Maps Free or when Overpass is down
         if cc == "IN" and source == "gmaps_free":
             return self._india_offline_locations(want_state, want_dist)
 
@@ -149,7 +203,7 @@ class Job:
         if self.p.get("only_with_phone") and not lead["phone_e164"]:
             return
         self.found += 1
-        res = db.save_lead(lead)
+        res = db.save_lead(lead, batch_id=self.batch_id, batch_label=self.batch_label)
         if res == "inserted":
             self.inserted += 1
         elif res == "updated":
@@ -157,7 +211,7 @@ class Job:
 
     # ---------------- main ----------------
     def run(self):
-        db.execute("UPDATE scrape_jobs SET status='running' WHERE id=%s", (self.id,))
+        local_store.update_job(self.id, status="running")
         try:
             countries = self.p.get("countries") or []
             if countries == ["ALL"]:
@@ -166,10 +220,18 @@ class Job:
             keywords = self.p.get("keywords") or config.DEFAULT_KEYWORDS
             seen_gmaps = set()
 
+            start_ci = int(self.checkpoint.get("country_idx", 0))
+            start_li = int(self.checkpoint.get("loc_idx", 0))
+            start_ki = int(self.checkpoint.get("kw_idx", -1))
+            if start_ci > 0 or start_li > 0 or start_ki >= 0:
+                self.log(f"Resuming from checkpoint (country={start_ci + 1}, area={start_li + 1}, kw={start_ki + 1})...")
+
             gm_ctx = gmaps_free.FreeGMapsSession(self.log) if source in ("gmaps_free", "all") else None
             gm = gm_ctx.__enter__() if gm_ctx else None
             try:
                 for ci, cc in enumerate(countries):
+                    if ci < start_ci:
+                        continue
                     self.check_stop()
                     cname = COUNTRIES.get(cc, cc)
                     self.log(f"Country {ci + 1}/{len(countries)}: {cname} - preparing areas...")
@@ -180,15 +242,19 @@ class Job:
                     except Exception as e:
                         self.log(f"Skipped {cname}: {e}")
                         continue
-                    self.log(f"{cname}: {len(locs)} area(s) to scan")
+                    self.log(f"{cname}: {len(locs)} area(s) to scan (Batch: {self.batch_label})")
 
                     for li, loc in enumerate(locs):
+                        if ci == start_ci and li < start_li:
+                            continue
                         self.check_stop()
                         label = ", ".join(x for x in (loc.get("city"), loc["district"], loc["state"], cname) if x)
                         before = self.found
                         try:
                             if source in ("gmaps_free", "all"):
-                                for kw in keywords:
+                                for ki, kw in enumerate(keywords):
+                                    if ci == start_ci and li == start_li and ki <= start_ki:
+                                        continue
                                     self.check_stop()
                                     self.log(f"Searching Google Maps (Free): '{kw} in {label}'")
                                     for raw in gm.search(
@@ -198,6 +264,7 @@ class Job:
                                     ):
                                         self.check_stop()
                                         self.finalize_and_save(raw)
+                                    self.save_checkpoint(ci, li, ki)
                             if source in ("osm", "both", "all") and loc.get("area_id"):
                                 els = osm.fetch_libraries(loc["area_id"], self.log)
                                 for e in els:
@@ -206,7 +273,9 @@ class Job:
                                     if raw:
                                         self.finalize_and_save(raw)
                             if source in ("google", "both"):
-                                for kw in keywords:
+                                for ki, kw in enumerate(keywords):
+                                    if ci == start_ci and li == start_li and ki <= start_ki:
+                                        continue
                                     self.check_stop()
                                     for pl in google_places.search(f"{kw} in {label}", cc, log=self.log):
                                         raw = google_places.parse_place(pl)
@@ -217,34 +286,43 @@ class Job:
                                         raw["country"] = raw["country"] or cname
                                         raw["country_code"] = raw["country_code"] or cc
                                         self.finalize_and_save(raw)
+                                    self.save_checkpoint(ci, li, ki)
                         except JobStopped:
                             raise
                         except Exception as e:
                             self.log(f"Error in {label}: {e}")
+                        self.save_checkpoint(ci, li + 1, -1)
+                        pending = local_store.count_pending_sync()
                         self.log(f"{label}: {self.found - before} leads "
-                                 f"(total {self.found}, new {self.inserted}, merged {self.updated})")
+                                 f"(total {self.found}, new {self.inserted}, merged {self.updated}, pending DB sync {pending}/{db.BATCH_SYNC_SIZE})")
                         self.progress(ci * 100 + int((li + 1) * 100 / len(locs)), len(countries) * 100)
             finally:
                 if gm_ctx:
                     gm_ctx.__exit__(None, None, None)
 
+            # Flush remaining <100 leads from this job into remote `pre_leads` right on finish
+            sync_res = db.flush_pending_to_remote(batch_size=db.BATCH_SYNC_SIZE, flush_all=True)
             self.progress(1, 1)
-            self.log(f"Finished. Leads found {self.found}, new {self.inserted}, merged {self.updated}")
-            db.execute("UPDATE scrape_jobs SET status='done', finished_at=NOW() WHERE id=%s", (self.id,))
+            self.log(
+                f"Finished. Leads found {self.found}, new {self.inserted}, merged {self.updated}. "
+                f"Synced {sync_res.get('synced', 0)}, pending: {sync_res.get('pending', 0)}"
+            )
+            local_store.update_job(self.id, status="done", finished_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
         except JobStopped:
-            self.log("Stopped by user")
-            db.execute("UPDATE scrape_jobs SET status='stopped', finished_at=NOW() WHERE id=%s", (self.id,))
+            sync_res = db.flush_pending_to_remote(batch_size=db.BATCH_SYNC_SIZE, flush_all=True)
+            self.log(f"Stopped by user (synced {sync_res.get('synced', 0)}, pending {sync_res.get('pending', 0)})")
+            local_store.update_job(self.id, status="stopped", finished_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
         except Exception as e:
             traceback.print_exc()
             self.log(f"FAILED: {e}")
-            db.execute("UPDATE scrape_jobs SET status='failed', finished_at=NOW() WHERE id=%s", (self.id,))
+            local_store.update_job(self.id, status="failed", finished_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
         finally:
             _stop_flags.pop(self.id, None)
 
 
 def start_job(params):
-    job_id = db.execute("INSERT INTO scrape_jobs (params, status, log) VALUES (%s, 'queued', '')",
-                        (json.dumps(params),))
+    bid, blbl = db.make_batch_info(params.get("business_type"), _job_target_label(params))
+    job_id = local_store.create_job(params, batch_id=bid, batch_label=blbl)
     _stop_flags[job_id] = threading.Event()
     threading.Thread(target=Job(job_id, params).run, daemon=True).start()
     return job_id
@@ -259,9 +337,19 @@ def stop_job(job_id):
 
 
 def mark_orphans():
-    """Jobs left 'running' from a previous app run can't continue."""
-    db.execute("UPDATE scrape_jobs SET status='stopped', message='App restarted' "
-               "WHERE status IN ('queued','running')")
+    """Resume any jobs left 'queued' or 'running' from before a restart/crash."""
+    interrupted = local_store.get_interrupted_jobs()
+    for row in interrupted:
+        jid = row["id"]
+        if jid in _stop_flags:
+            continue
+        try:
+            params = json.loads(row.get("params") or "{}")
+        except Exception:
+            local_store.update_job(jid, status="failed", message="Invalid params on resume")
+            continue
+        _stop_flags[jid] = threading.Event()
+        threading.Thread(target=Job(jid, params, resume_row=row).run, daemon=True).start()
 
 
 def list_admin_areas(cc, state=None, district_level=None):

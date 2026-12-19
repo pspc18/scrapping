@@ -15,6 +15,7 @@ import pymysql
 import config
 import db
 import jobs
+import local_store
 
 app = Flask(__name__)
 
@@ -27,38 +28,42 @@ def handle_db_error(err):
         msg = "MySQL hourly connection limit (500/hr) reached for this DB user. Wait for hourly reset or clear user connections in hosting panel."
     return jsonify({"error": f"Database error ({code}): {msg}"}), 503
 
+
 SORTS = {
-    "newest": "id DESC",
-    "updated": "updated_at DESC, id DESC",
+    "newest": "local_id DESC",
+    "updated": "updated_at DESC, local_id DESC",
     "name": "name ASC",
 }
 
 EXPORT_COLS = [
     ("id", "ID"),
+    ("batch_label", "Batch"),
     ("name", "Name / Firm"),
     ("mobile", "Mobile"),
     ("mobile2", "Mobile 2 / WhatsApp"),
     ("email", "Email"),
+    ("city", "City"),
     ("address", "Address"),
-    ("department_label", "Department"),
-    ("status_name", "Status"),
-    ("enquiry_status_id", "Status ID"),
-    ("lead_from", "Lead From"),
-    ("remark", "Remark"),
-    ("message", "Message"),
+    ("source", "Source"),
+    ("status", "Status"),
+    ("notes", "Notes"),
     ("created_at", "Added On"),
 ]
 
+PRE_LEAD_STATUSES = [
+    "pending",
+    "called",
+    "interested",
+    "not_interested",
+    "converted",
+    "rejected",
+]
 
-def _enrich_row(r, status_map=None):
-    meta = db.parse_enquiry_meta(r)
+
+def _enrich_row(r):
+    meta = db.parse_pre_lead_meta(r)
     out = dict(r)
     out.update(meta)
-    smap = status_map if status_map is not None else db.get_status_map()
-    sid = r.get("enquiry_status_id")
-    st_info = smap.get(int(sid)) if sid is not None and str(sid).isdigit() else None
-    out["status_name"] = st_info["name"] if st_info else (config.CRM_ENQUIRY_STATUS_NAME if sid == db.get_default_enquiry_status_id() else "Pending")
-    out["status_color"] = st_info["color"] if st_info else "primary"
     return out
 
 
@@ -66,47 +71,44 @@ def build_where(args):
     where = ["deleted_at IS NULL"]
     params = []
 
-    dept = args.get("department_id", "").strip()
-    if dept and dept.isdigit():
-        where.append("department_id=%s")
-        params.append(int(dept))
+    batch_id = args.get("batch_id", "").strip()
+    if batch_id:
+        where.append("batch_id=?")
+        params.append(batch_id)
 
-    st_id = args.get("enquiry_status_id", "").strip()
-    if st_id and st_id.isdigit():
-        where.append("enquiry_status_id=%s")
-        params.append(int(st_id))
-
-    lead_from = args.get("lead_from", "").strip()
-    if lead_from:
-        where.append("lead_from=%s")
-        params.append(lead_from)
+    status = args.get("status", "").strip()
+    if status:
+        if status == "converted":
+            where.append("(status='converted' OR is_converted=1)")
+        else:
+            where.append("status=?")
+            params.append(status)
 
     source = args.get("source", "").strip()
     if source:
-        where.append("(lead_from LIKE %s OR message LIKE %s)")
-        params.extend([f"%{source}%", f"%Source: {source}%"])
+        where.append("source=?")
+        params.append(source)
 
     btype = args.get("business_type", "").strip()
     if btype:
-        dept_id = config.resolve_department_id(btype)
-        where.append("(department_id=%s OR remark LIKE %s)")
-        params.extend([dept_id, f"%Type: {btype}%"])
+        where.append("(COALESCE(notes,'') LIKE ? OR COALESCE(raw_text,'') LIKE ?)")
+        params.extend([f"%Type: {btype}%", f"%Type: {btype}%"])
 
     for loc_key, label in (("country", "Country"), ("state", "State"), ("district", "District"), ("city", "City")):
         val = args.get(loc_key, "").strip()
         if val:
             like = f"%{val}%"
-            where.append(f"(message LIKE %s OR address LIKE %s)")
-            params.extend([f"%{label}: {val}%", like])
+            where.append("(COALESCE(city,'') LIKE ? OR COALESCE(address,'') LIKE ? OR COALESCE(raw_text,'') LIKE ?)")
+            params.extend([like, like, f"%{label}: {val}%"])
 
     wa = args.get("whatsapp", "").strip()
     if wa == "any":
-        where.append("(remark LIKE '%WA: verified%' OR remark LIKE '%WA: probable%' OR (mobile IS NOT NULL AND mobile<>''))")
+        where.append("(COALESCE(notes,'') LIKE '%WA: verified%' OR COALESCE(notes,'') LIKE '%WA: probable%' OR (mobile IS NOT NULL AND mobile<>''))")
     elif wa in ("verified", "probable"):
-        where.append("remark LIKE %s")
-        params.append(f"%WA: {wa}%")
+        where.append("(COALESCE(notes,'') LIKE ? OR COALESCE(raw_text,'') LIKE ?)")
+        params.extend([f"%WA: {wa}%", f"%WA: {wa}%"])
     elif wa == "none":
-        where.append("(remark IS NULL OR (remark NOT LIKE '%WA: verified%' AND remark NOT LIKE '%WA: probable%'))")
+        where.append("(COALESCE(notes,'') NOT LIKE '%WA: verified%' AND COALESCE(notes,'') NOT LIKE '%WA: probable%')")
 
     if args.get("has_phone") == "1":
         where.append("((mobile IS NOT NULL AND mobile<>'') OR (mobile2 IS NOT NULL AND mobile2<>''))")
@@ -117,10 +119,11 @@ def build_where(args):
     if q:
         like = f"%{q}%"
         where.append(
-            "(name LIKE %s OR mobile LIKE %s OR mobile2 LIKE %s OR email LIKE %s "
-            "OR address LIKE %s OR remark LIKE %s OR message LIKE %s OR lead_from LIKE %s)"
+            "(COALESCE(name,'') LIKE ? OR COALESCE(mobile,'') LIKE ? OR COALESCE(mobile2,'') LIKE ? "
+            "OR COALESCE(email,'') LIKE ? OR COALESCE(city,'') LIKE ? OR COALESCE(address,'') LIKE ? "
+            "OR COALESCE(notes,'') LIKE ? OR COALESCE(batch_label,'') LIKE ? OR COALESCE(raw_text,'') LIKE ?)"
         )
-        params.extend([like] * 8)
+        params.extend([like] * 9)
 
     return "WHERE " + " AND ".join(where), params
 
@@ -131,7 +134,7 @@ def index():
         "index.html",
         has_google=bool(config.GOOGLE_PLACES_API_KEY),
         presets=config.BUSINESS_PRESETS,
-        departments=config.DEPARTMENT_LABELS,
+        statuses=PRE_LEAD_STATUSES,
     )
 
 
@@ -141,87 +144,87 @@ def api_leads():
     page = max(1, int(request.args.get("page", 1)))
     per = min(500, max(10, int(request.args.get("per_page", 50))))
     order = SORTS.get(request.args.get("sort"), SORTS["newest"])
-    total = db.query(f"SELECT COUNT(*) c FROM enquiries {where}", params, one=True)["c"]
-    rows = db.query(
-        f"SELECT * FROM enquiries {where} ORDER BY {order} LIMIT %s OFFSET %s",
-        params + [per, (page - 1) * per],
-    )
-    smap = db.get_status_map()
-    return jsonify({"total": total, "page": page, "per_page": per, "rows": [_enrich_row(r, smap) for r in rows]})
+    total = local_store.count_local_pre_leads(where, params)
+    rows = local_store.query_local_pre_leads(where, params, order_sql=order, limit=per, offset=(page - 1) * per)
+    return jsonify({"total": total, "page": page, "per_page": per, "rows": [_enrich_row(r) for r in rows]})
 
 
 @app.get("/api/filters")
 def api_filters():
-    """Distinct filter values present in `enquiries` and active CRM statuses."""
-    depts = db.query(
-        "SELECT DISTINCT department_id FROM enquiries WHERE deleted_at IS NULL AND department_id IS NOT NULL ORDER BY department_id"
-    )
-    sources = db.query(
-        "SELECT DISTINCT lead_from FROM enquiries WHERE deleted_at IS NULL AND lead_from IS NOT NULL AND lead_from<>'' ORDER BY lead_from"
-    )
-    smap = db.get_status_map(refresh=True)
-    default_sid = db.get_default_enquiry_status_id()
-    status_opts = [
-        {"id": sid, "name": info["name"]}
-        for sid, info in smap.items()
-        if info.get("active", True) or sid == default_sid
-    ]
+    """Distinct filter values present in local persistent `pre_leads` storage."""
+    batches, sources, db_statuses = local_store.filters_local_pre_leads()
+    st_list = list(PRE_LEAD_STATUSES)
+    for r in db_statuses:
+        s = r.get("status")
+        if s and s not in st_list:
+            st_list.append(s)
     return jsonify({
-        "departments": [
-            {"id": int(r["department_id"]), "name": config.DEPARTMENT_LABELS.get(int(r["department_id"]), f"Dept {r['department_id']}")}
-            for r in depts if str(r["department_id"]).isdigit()
+        "batches": [
+            {"id": b["batch_id"], "name": b["batch_label"] or b["batch_id"], "count": b["cnt"]}
+            for b in batches
         ],
-        "lead_from": [r["lead_from"] for r in sources],
-        "statuses": status_opts,
-        "default_status_id": default_sid,
+        "sources": [r["source"] for r in sources],
+        "statuses": st_list,
     })
 
 
 @app.get("/api/stats")
 def api_stats():
     where, params = build_where(request.args)
-    s = db.query(
-        f"""SELECT COUNT(*) total,
-            SUM(remark LIKE '%%WA: verified%%') wa_verified,
-            SUM(remark LIKE '%%WA: probable%%' OR (remark NOT LIKE '%%WA: verified%%' AND mobile IS NOT NULL AND mobile<>'')) wa_probable,
-            SUM((mobile IS NOT NULL AND mobile<>'') OR (mobile2 IS NOT NULL AND mobile2<>'')) with_phone,
-            SUM(email IS NOT NULL AND email<>'') with_email,
-            COUNT(DISTINCT department_id) departments,
-            COUNT(DISTINCT lead_from) sources
-            FROM enquiries {where}""",
-        params,
-        one=True,
-    )
-    return jsonify({k: int(v or 0) for k, v in s.items()})
+    out = local_store.stats_local_pre_leads(where, params)
+    out["pending_sync"] = local_store.count_pending_sync()
+    out["batch_size"] = db.BATCH_SYNC_SIZE
+    return jsonify(out)
+
+
+@app.post("/api/sync/push")
+def api_sync_push():
+    """Manually push all pending local pre_leads to remote MySQL."""
+    res = db.flush_pending_to_remote(batch_size=db.BATCH_SYNC_SIZE, flush_all=True)
+    if res.get("error"):
+        return jsonify(res), 503
+    return jsonify(res)
+
+
+@app.post("/api/sync/pull")
+def api_sync_pull():
+    """Manually refresh local persistent storage from remote MySQL `pre_leads`."""
+    try:
+        count = db.pull_from_remote()
+        return jsonify({"pulled": count, "pending": local_store.count_pending_sync()})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 503
 
 
 @app.patch("/api/leads/<int:lead_id>")
 def api_update_lead(lead_id):
     data = request.get_json(force=True)
     allowed = {}
-    for k in ("name", "mobile", "mobile2", "email", "address", "remark", "message", "lead_from"):
+    for k in ("name", "mobile", "mobile2", "email", "city", "address", "notes", "status"):
         if k in data:
             allowed[k] = data[k]
-    for k in ("department_id", "enquiry_status_id", "type"):
-        if k in data and str(data[k]).isdigit():
-            allowed[k] = int(data[k])
     if not allowed:
         return jsonify({"error": "nothing to update"}), 400
-    sets = ", ".join(f"`{k}`=%s" for k in allowed)
-    db.execute(f"UPDATE enquiries SET {sets}, updated_at=NOW() WHERE id=%s AND deleted_at IS NULL", (*allowed.values(), lead_id))
+    ok = local_store.update_local_pre_lead(lead_id, allowed)
+    if not ok:
+        return jsonify({"error": "not found"}), 404
+    if local_store.count_pending_sync() >= db.BATCH_SYNC_SIZE:
+        db.flush_pending_to_remote(batch_size=db.BATCH_SYNC_SIZE, flush_all=False)
     return jsonify({"ok": True})
 
 
 @app.delete("/api/leads/<int:lead_id>")
 def api_delete_lead(lead_id):
-    db.execute("UPDATE enquiries SET deleted_at=NOW(), updated_at=NOW() WHERE id=%s", (lead_id,))
+    local_store.delete_local_pre_lead(lead_id)
+    if local_store.count_pending_sync() >= db.BATCH_SYNC_SIZE:
+        db.flush_pending_to_remote(batch_size=db.BATCH_SYNC_SIZE, flush_all=False)
     return jsonify({"ok": True})
 
 
 @app.get("/api/export")
 def api_export():
     where, params = build_where(request.args)
-    rows = [_enrich_row(r) for r in db.query(f"SELECT * FROM enquiries {where} ORDER BY id DESC", params)]
+    rows = [_enrich_row(r) for r in local_store.query_local_pre_leads(where, params, order_sql="local_id DESC")]
     fmt = request.args.get("format", "xlsx")
     stamp = datetime.now().strftime("%Y%m%d_%H%M")
     if fmt == "csv":
@@ -233,18 +236,18 @@ def api_export():
         return Response(
             "\ufeff" + buf.getvalue(),
             mimetype="text/csv",
-            headers={"Content-Disposition": f"attachment; filename=crm_leads_{stamp}.csv"},
+            headers={"Content-Disposition": f"attachment; filename=pre_leads_{stamp}.csv"},
         )
     wb = Workbook()
     ws = wb.active
-    ws.title = "Enquiries"
+    ws.title = "Pre-Leads"
     ws.append([h for _, h in EXPORT_COLS])
     for c in ws[1]:
         c.font = Font(bold=True, color="FFFFFF")
         c.fill = PatternFill("solid", fgColor="1F6F5C")
     for r in rows:
         ws.append([(str(r[k]) if k == "created_at" and r.get(k) else r.get(k)) for k, _ in EXPORT_COLS])
-    widths = {"A": 10, "B": 36, "C": 16, "D": 18, "E": 28, "F": 48, "G": 14, "I": 24, "J": 40, "K": 40}
+    widths = {"A": 10, "B": 38, "C": 34, "D": 16, "E": 18, "F": 26, "G": 18, "H": 44, "I": 14, "J": 14, "K": 40}
     for col, wd in widths.items():
         ws.column_dimensions[col].width = wd
     ws.freeze_panes = "A2"
@@ -255,7 +258,7 @@ def api_export():
     return send_file(
         out,
         as_attachment=True,
-        download_name=f"crm_leads_{stamp}.xlsx",
+        download_name=f"pre_leads_{stamp}.xlsx",
         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )
 
@@ -276,13 +279,12 @@ def api_admin_areas():
 
 @app.get("/api/jobs")
 def api_jobs():
-    return jsonify(db.query("SELECT id, params, status, progress, found, inserted, updated, message, "
-                            "created_at, finished_at FROM scrape_jobs ORDER BY id DESC LIMIT 30"))
+    return jsonify(local_store.list_jobs(limit=30))
 
 
 @app.get("/api/jobs/<int:job_id>")
 def api_job(job_id):
-    return jsonify(db.query("SELECT * FROM scrape_jobs WHERE id=%s", (job_id,), one=True))
+    return jsonify(local_store.get_job(job_id))
 
 
 @app.post("/api/jobs")
@@ -324,7 +326,7 @@ def tojson_safe(v):
 
 
 if __name__ == "__main__":
-    print(f"Connecting to MySQL '{config.DB_NAME}' (CRM `enquiries` table)...")
+    print(f"Connecting to MySQL '{config.DB_NAME}' (CRM `pre_leads` table)...")
     db.init_db()
     jobs.mark_orphans()
     print(f"Open http://{config.HOST}:{config.PORT} in your browser")

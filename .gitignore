@@ -1,5 +1,7 @@
 .env
 venv/
+data/
+.playwright/
 __pycache__/
 *.py[cod]
 *$py.class

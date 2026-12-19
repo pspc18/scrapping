@@ -11,12 +11,13 @@ DB_USER = os.getenv("DB_USER", "root")
 DB_PASSWORD = os.getenv("DB_PASSWORD", "rootpassword")
 DB_NAME = os.getenv("DB_NAME", "leads")
 
-# Defaults used when inserting scrapped leads into CRM `enquiries` table
+# Defaults used when inserting scrapped leads into CRM `pre_leads` table
 CRM_USER_ID = int(os.getenv("CRM_USER_ID", "1"))
 CRM_ENQUIRY_TYPE = int(os.getenv("CRM_ENQUIRY_TYPE", "1"))              # 1 = Client
 CRM_ENQUIRY_STATUS_NAME = os.getenv("CRM_ENQUIRY_STATUS_NAME", "New").strip() or "New"
 _raw_status_id = os.getenv("CRM_ENQUIRY_STATUS_ID", "").strip()
 CRM_ENQUIRY_STATUS_ID = int(_raw_status_id) if _raw_status_id.isdigit() else None
+BATCH_SYNC_SIZE = int(os.getenv("BATCH_SYNC_SIZE", "100"))
 
 # CRM department_id mapping (matches resources/views/enquiry/list.blade.php)
 DEPARTMENT_LABELS = {
