@@ -130,15 +130,27 @@ def get_conn():
 def init_db():
     _cols_cache.clear()
     local_store.init_local_db()
-    if local_store.count_pre_leads() == 0:
-        try:
+    try:
+        if local_store.count_pre_leads() == 0:
             pull_from_remote()
-        except Exception as e:
-            print(f"Warning: initial Pre-Leads pull skipped ({e})")
+        else:
+            reconcile_deleted_from_remote()
+    except Exception as e:
+        print(f"Warning: initial Pre-Leads sync skipped ({e})")
+
+
+def reconcile_deleted_from_remote():
+    """Fetch only active remote IDs (deleted_at IS NULL) and hide any locally cached rows deleted in CRM."""
+    with _sync_lock:
+        with get_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT id FROM pre_leads WHERE deleted_at IS NULL")
+                active_ids = [r["id"] for r in cur.fetchall()]
+        return local_store.prune_deleted_remote_ids(active_ids)
 
 
 def pull_from_remote():
-    """Pull active pre_leads from remote MySQL into local_store in ONE query."""
+    """Pull active pre_leads (deleted_at IS NULL) from remote MySQL into local_store in ONE query."""
     with _sync_lock:
         with get_conn() as conn:
             with conn.cursor() as cur:

@@ -132,7 +132,7 @@ def _dict_rows(rows):
 def count_pre_leads():
     with _lock:
         with get_conn() as conn:
-            r = conn.execute("SELECT COUNT(*) AS c FROM pre_leads").fetchone()
+            r = conn.execute("SELECT COUNT(*) AS c FROM pre_leads WHERE deleted_at IS NULL").fetchone()
             return int(r["c"]) if r else 0
 
 
@@ -182,14 +182,39 @@ def mark_synced(updates):
                     )
 
 
+def prune_deleted_remote_ids(active_ids, conn=None):
+    """Soft-delete local rows whose remote_id is no longer active (deleted_at IS NOT NULL or removed) in MySQL."""
+    ids = [(int(x),) for x in active_ids if x is not None]
+
+    def _prune(c):
+        c.execute("CREATE TEMP TABLE IF NOT EXISTS _active_remote_ids (id INTEGER PRIMARY KEY)")
+        c.execute("DELETE FROM _active_remote_ids")
+        if ids:
+            c.executemany("INSERT OR IGNORE INTO _active_remote_ids (id) VALUES (?)", ids)
+        cur = c.execute(
+            "UPDATE pre_leads SET deleted_at=datetime('now','localtime'), updated_at=datetime('now','localtime') "
+            "WHERE remote_id IS NOT NULL AND sync_pending=0 AND deleted_at IS NULL "
+            "AND remote_id NOT IN (SELECT id FROM _active_remote_ids)"
+        )
+        return cur.rowcount
+
+    if conn is not None:
+        return _prune(conn)
+    with _lock:
+        with get_conn() as c:
+            return _prune(c)
+
+
 def bulk_import_remote_rows(rows):
-    """Populate/refresh local_store from remote MySQL `pre_leads` rows without overwriting unsynced local rows."""
+    """Populate/refresh local_store from active remote MySQL `pre_leads` rows without overwriting unsynced local rows."""
     with _lock:
         with get_conn() as conn:
+            active_ids = []
             for r in rows:
                 rid = r.get("id")
-                if rid is None:
+                if rid is None or r.get("deleted_at") is not None:
                     continue
+                active_ids.append(rid)
                 existing = conn.execute(
                     "SELECT local_id, sync_pending FROM pre_leads WHERE remote_id=?",
                     (rid,),
@@ -239,6 +264,7 @@ def bulk_import_remote_rows(rows):
                             _extract_source_id(raw_txt), _last10(m1), _last10(m2),
                         ),
                     )
+            prune_deleted_remote_ids(active_ids, conn=conn)
             conn.execute(
                 "INSERT OR REPLACE INTO meta (key, value) VALUES ('last_pre_leads_pull_at', datetime('now','localtime'))"
             )
