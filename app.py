@@ -41,6 +41,7 @@ EXPORT_COLS = [
     ("email", "Email"),
     ("address", "Address"),
     ("department_label", "Department"),
+    ("status_name", "Status"),
     ("enquiry_status_id", "Status ID"),
     ("lead_from", "Lead From"),
     ("remark", "Remark"),
@@ -49,10 +50,15 @@ EXPORT_COLS = [
 ]
 
 
-def _enrich_row(r):
+def _enrich_row(r, status_map=None):
     meta = db.parse_enquiry_meta(r)
     out = dict(r)
     out.update(meta)
+    smap = status_map if status_map is not None else db.get_status_map()
+    sid = r.get("enquiry_status_id")
+    st_info = smap.get(int(sid)) if sid is not None and str(sid).isdigit() else None
+    out["status_name"] = st_info["name"] if st_info else (config.CRM_ENQUIRY_STATUS_NAME if sid == db.get_default_enquiry_status_id() else "Pending")
+    out["status_color"] = st_info["color"] if st_info else "primary"
     return out
 
 
@@ -140,28 +146,34 @@ def api_leads():
         f"SELECT * FROM enquiries {where} ORDER BY {order} LIMIT %s OFFSET %s",
         params + [per, (page - 1) * per],
     )
-    return jsonify({"total": total, "page": page, "per_page": per, "rows": [_enrich_row(r) for r in rows]})
+    smap = db.get_status_map()
+    return jsonify({"total": total, "page": page, "per_page": per, "rows": [_enrich_row(r, smap) for r in rows]})
 
 
 @app.get("/api/filters")
 def api_filters():
-    """Distinct filter values present in `enquiries`."""
+    """Distinct filter values present in `enquiries` and active CRM statuses."""
     depts = db.query(
         "SELECT DISTINCT department_id FROM enquiries WHERE deleted_at IS NULL AND department_id IS NOT NULL ORDER BY department_id"
     )
     sources = db.query(
         "SELECT DISTINCT lead_from FROM enquiries WHERE deleted_at IS NULL AND lead_from IS NOT NULL AND lead_from<>'' ORDER BY lead_from"
     )
-    statuses = db.query(
-        "SELECT DISTINCT enquiry_status_id FROM enquiries WHERE deleted_at IS NULL AND enquiry_status_id IS NOT NULL ORDER BY enquiry_status_id"
-    )
+    smap = db.get_status_map(refresh=True)
+    default_sid = db.get_default_enquiry_status_id()
+    status_opts = [
+        {"id": sid, "name": info["name"]}
+        for sid, info in smap.items()
+        if info.get("active", True) or sid == default_sid
+    ]
     return jsonify({
         "departments": [
             {"id": int(r["department_id"]), "name": config.DEPARTMENT_LABELS.get(int(r["department_id"]), f"Dept {r['department_id']}")}
             for r in depts if str(r["department_id"]).isdigit()
         ],
         "lead_from": [r["lead_from"] for r in sources],
-        "statuses": [int(r["enquiry_status_id"]) for r in statuses if str(r["enquiry_status_id"]).isdigit()],
+        "statuses": status_opts,
+        "default_status_id": default_sid,
     })
 
 

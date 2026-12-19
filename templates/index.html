@@ -60,6 +60,8 @@
         <div class="row g-2 align-items-end">
           <div class="col-md-2"><label class="form-label small">Department</label>
             <select id="fDept" class="form-select form-select-sm"><option value="">All departments</option></select></div>
+          <div class="col-md-2"><label class="form-label small">Status</label>
+            <select id="fStatus" class="form-select form-select-sm"><option value="">All statuses</option></select></div>
           <div class="col-md-2"><label class="form-label small">Lead From</label>
             <select id="fLeadFrom" class="form-select form-select-sm"><option value="">All sources</option></select></div>
           <div class="col-md-2"><label class="form-label small">WhatsApp</label>
@@ -67,15 +69,17 @@
               <option value="">All</option><option value="any">Has WhatsApp</option>
               <option value="verified">Verified only</option><option value="probable">Probable only</option><option value="none">No WhatsApp</option>
             </select></div>
-          <div class="col-md-3"><label class="form-label small">Search</label>
-            <input id="fQ" class="form-control form-control-sm" placeholder="Name, mobile, city, address, remark..."></div>
-          <div class="col-md-1"><label class="form-label small">Sort</label>
-            <select id="fSort" class="form-select form-select-sm"><option value="newest">Newest</option><option value="updated">Updated</option><option value="name">Name</option></select></div>
-          <div class="col-md-2 d-flex gap-3 pb-1">
+          <div class="col-md-2"><label class="form-label small">Search</label>
+            <input id="fQ" class="form-control form-control-sm" placeholder="Name, mobile, city, address..."></div>
+          <div class="col-md-2 d-flex gap-2 align-items-end">
+            <div class="flex-grow-1"><label class="form-label small">Sort</label>
+              <select id="fSort" class="form-select form-select-sm"><option value="newest">Newest</option><option value="updated">Updated</option><option value="name">Name</option></select></div>
+          </div>
+          <div class="col-md-6 d-flex gap-3 pt-1">
             <div class="form-check"><input class="form-check-input" type="checkbox" id="fPhone"><label class="form-check-label small" for="fPhone">Has mobile</label></div>
             <div class="form-check"><input class="form-check-input" type="checkbox" id="fEmail"><label class="form-check-label small" for="fEmail">Has email</label></div>
           </div>
-          <div class="col-md-12 text-end">
+          <div class="col-md-6 text-end">
             <button class="btn btn-sm btn-outline-secondary" id="btnReset"><i class="bi bi-x-circle"></i> Reset</button>
             <a class="btn btn-sm btn-outline-success" id="btnCsv"><i class="bi bi-filetype-csv"></i> CSV</a>
             <a class="btn btn-sm btn-brand" id="btnXlsx"><i class="bi bi-file-earmark-excel"></i> Excel</a>
@@ -85,8 +89,8 @@
 
       <div class="card"><div class="table-responsive">
         <table class="table table-hover mb-0">
-          <thead><tr><th>#</th><th>Name / Address</th><th>WhatsApp</th><th>Mobile / Email</th><th>Department</th><th>Location</th><th>Lead From</th><th></th></tr></thead>
-          <tbody id="leadRows"><tr><td colspan="8" class="text-center text-muted py-5">Loading...</td></tr></tbody>
+          <thead><tr><th>#</th><th>Name / Address</th><th>WhatsApp</th><th>Mobile / Email</th><th>Department</th><th>Status</th><th>Location</th><th>Lead From</th><th></th></tr></thead>
+          <tbody id="leadRows"><tr><td colspan="9" class="text-center text-muted py-5">Loading...</td></tr></tbody>
         </table>
       </div>
       <div class="card-footer d-flex justify-content-between align-items-center">
@@ -191,13 +195,16 @@
       <div class="col-6"><label class="form-label small">Mobile 2 / WhatsApp</label><input id="mMobile2" class="form-control form-control-sm"></div>
     </div>
     <div class="row g-2 mb-2">
-      <div class="col-6"><label class="form-label small">Email</label><input id="mEmail" class="form-control form-control-sm"></div>
-      <div class="col-6"><label class="form-label small">Department</label>
+      <div class="col-4"><label class="form-label small">Email</label><input id="mEmail" class="form-control form-control-sm"></div>
+      <div class="col-4"><label class="form-label small">Department</label>
         <select id="mDept" class="form-select form-select-sm">
           {% for did, dname in departments.items() %}
           <option value="{{ did }}">{{ dname }}</option>
           {% endfor %}
         </select>
+      </div>
+      <div class="col-4"><label class="form-label small">Status</label>
+        <select id="mStatus" class="form-select form-select-sm"></select>
       </div>
     </div>
     <label class="form-label small">Address</label><textarea id="mAddress" class="form-control form-control-sm mb-2" rows="2"></textarea>
@@ -211,7 +218,7 @@
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => (s ?? '').toString().replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let page = 1, total = 0, rowsCache = {}, countries = [], currentJob = null, editing = null;
+let page = 1, total = 0, rowsCache = {}, countries = [], currentJob = null, editing = null, defaultStatusId = '';
 
 async function api(url, opts) {
   const r = await fetch(url, opts);
@@ -234,6 +241,7 @@ function filterParams() {
   const p = new URLSearchParams();
   const add = (k, v) => { if (v) p.set(k, v); };
   add('department_id', $('fDept').value);
+  add('enquiry_status_id', $('fStatus').value);
   add('lead_from', $('fLeadFrom').value);
   add('whatsapp', $('fWa').value);
   add('q', $('fQ').value.trim());
@@ -244,9 +252,23 @@ function filterParams() {
 async function loadFilters() {
   const d = await api('/api/filters');
   fillSelect($('fDept'), d.departments || [], 'All departments');
+  fillSelect($('fStatus'), d.statuses || [], 'All statuses');
   fillSelect($('fLeadFrom'), d.lead_from || [], 'All sources');
+  defaultStatusId = d.default_status_id ? String(d.default_status_id) : '';
+  const mSt = $('mStatus');
+  const prevSt = mSt.value;
+  mSt.innerHTML = (d.statuses || []).map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
+  if (prevSt && [...mSt.options].some(o => o.value === prevSt)) mSt.value = prevSt;
+  else if (defaultStatusId) mSt.value = defaultStatusId;
   $('fDept').disabled = false;
+  $('fStatus').disabled = false;
   $('fLeadFrom').disabled = false;
+}
+function statusBadge(name, color) {
+  const c = (color || 'primary').trim();
+  if (c.startsWith('#')) return `<span class="badge" style="background:${esc(c)};color:#fff">${esc(name || 'New')}</span>`;
+  const bs = ['primary','secondary','success','danger','warning','info','dark'].includes(c) ? c : 'primary';
+  return `<span class="badge text-bg-${bs}">${esc(name || 'New')}</span>`;
 }
 async function loadLeads() {
   const p = filterParams();
@@ -278,10 +300,11 @@ async function loadLeads() {
           ${r.mobile2 ? `<div class="small text-muted">${esc(r.mobile2)}</div>` : ''}
           ${r.email ? `<div class="small"><a href="mailto:${esc(r.email)}">${esc(r.email)}</a></div>` : ''}</td>
       <td><span class="badge text-bg-secondary">${esc(r.department_label || 'Custom')}</span></td>
+      <td>${statusBadge(r.status_name, r.status_color)}</td>
       <td class="small">${esc(loc || '-')}</td>
       <td class="small text-muted">${esc(r.lead_from || '-')}</td>
       <td><button class="btn btn-sm btn-outline-secondary" onclick="editLead(${r.id})"><i class="bi bi-pencil"></i></button></td></tr>`;
-  }).join('') : '<tr><td colspan="8" class="text-center text-muted py-5">No enquiries yet. Go to "Scrape new leads" tab.</td></tr>';
+  }).join('') : '<tr><td colspan="9" class="text-center text-muted py-5">No enquiries yet. Go to "Scrape new leads" tab.</td></tr>';
   const pages = Math.max(1, Math.ceil(total / d.per_page));
   $('pageInfo').textContent = `${total.toLocaleString()} enquiries · page ${page} of ${pages}`;
   $('prevPg').disabled = page <= 1; $('nextPg').disabled = page >= pages;
@@ -299,12 +322,12 @@ async function loadStats() {
   $('sDepts').textContent = s.departments;
 }
 const reload = () => { page = 1; loadLeads(); };
-['fDept','fLeadFrom','fWa','fSort','fPhone','fEmail','perPage'].forEach(id => $(id).onchange = reload);
+['fDept','fStatus','fLeadFrom','fWa','fSort','fPhone','fEmail','perPage'].forEach(id => $(id).onchange = reload);
 let qT; $('fQ').oninput = () => { clearTimeout(qT); qT = setTimeout(reload, 350); };
 $('prevPg').onclick = () => { page--; loadLeads(); };
 $('nextPg').onclick = () => { page++; loadLeads(); };
 $('btnReset').onclick = async () => {
-  ['fDept','fLeadFrom','fWa','fQ'].forEach(id => $(id).value = '');
+  ['fDept','fStatus','fLeadFrom','fWa','fQ'].forEach(id => $(id).value = '');
   $('fPhone').checked = $('fEmail').checked = false;
   await loadFilters(); reload();
 };
@@ -318,6 +341,7 @@ function editLead(id) {
   $('mMobile2').value = r.mobile2 || '';
   $('mEmail').value = r.email || '';
   $('mDept').value = r.department_id || '7';
+  $('mStatus').value = (r.enquiry_status_id && r.enquiry_status_id !== 0) ? String(r.enquiry_status_id) : defaultStatusId;
   $('mAddress').value = r.address || '';
   $('mRemark').value = r.remark || '';
   $('mMessage').value = r.message || '';
@@ -330,6 +354,7 @@ $('mSave').onclick = async () => {
     mobile2: $('mMobile2').value.trim() || null,
     email: $('mEmail').value.trim() || null,
     department_id: $('mDept').value,
+    enquiry_status_id: $('mStatus').value,
     address: $('mAddress').value.trim() || null,
     remark: $('mRemark').value.trim() || null,
     message: $('mMessage').value.trim() || null,
@@ -460,7 +485,7 @@ $('jobsTabBtn').addEventListener('shown.bs.tab', () => { loadJobs().catch(() => 
     const isRunning = !$('runningBadge').classList.contains('d-none');
     schedulePoll(isRunning ? 5000 : 60000);
   } catch (e) {
-    $('leadRows').innerHTML = `<tr><td colspan="8" class="text-center text-danger py-4">${esc(e.message)}</td></tr>`;
+    $('leadRows').innerHTML = `<tr><td colspan="9" class="text-center text-danger py-4">${esc(e.message)}</td></tr>`;
     schedulePoll(30000);
   }
 })();

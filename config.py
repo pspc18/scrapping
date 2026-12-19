@@ -14,7 +14,9 @@ DB_NAME = os.getenv("DB_NAME", "leads")
 # Defaults used when inserting scrapped leads into CRM `enquiries` table
 CRM_USER_ID = int(os.getenv("CRM_USER_ID", "1"))
 CRM_ENQUIRY_TYPE = int(os.getenv("CRM_ENQUIRY_TYPE", "1"))              # 1 = Client
-CRM_ENQUIRY_STATUS_ID = int(os.getenv("CRM_ENQUIRY_STATUS_ID", "1"))    # Default enquiry status
+CRM_ENQUIRY_STATUS_NAME = os.getenv("CRM_ENQUIRY_STATUS_NAME", "New").strip() or "New"
+_raw_status_id = os.getenv("CRM_ENQUIRY_STATUS_ID", "").strip()
+CRM_ENQUIRY_STATUS_ID = int(_raw_status_id) if _raw_status_id.isdigit() else None
 
 # CRM department_id mapping (matches resources/views/enquiry/list.blade.php)
 DEPARTMENT_LABELS = {

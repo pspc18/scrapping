@@ -11,6 +11,8 @@ import config
 
 _lock = threading.Lock()
 _cols_cache = {}
+_default_status_id = None
+_status_map_cache = None
 _pool = queue.LifoQueue(maxsize=5)
 
 # Matches the web project's Lead Management (`enquiries`) table structure.
@@ -27,10 +29,10 @@ SCHEMA = [
         mobile2           VARCHAR(50) NULL,
         email             VARCHAR(255) NULL,
         address           TEXT NULL,
-        lead_from         VARCHAR(255) NULL,
+        lead_from         VARCHAR(100) NULL,
         remark            TEXT NULL,
         message           TEXT NULL,
-        enquiry_status_id INT NULL DEFAULT 1,
+        enquiry_status_id INT NULL DEFAULT 0,
         reminder_date     DATETIME NULL,
         created_at        TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at        TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -54,15 +56,26 @@ SCHEMA = [
         mobile2           VARCHAR(50) NULL,
         email             VARCHAR(255) NULL,
         address           TEXT NULL,
-        lead_from         VARCHAR(255) NULL,
+        lead_from         VARCHAR(100) NULL,
         remark            TEXT NULL,
         message           TEXT NULL,
-        enquiry_status_id INT NULL DEFAULT 1,
+        enquiry_status_id INT NULL DEFAULT 0,
         reminder_date     DATETIME NULL,
         created_at        TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at        TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         deleted_at        TIMESTAMP NULL DEFAULT NULL,
         KEY idx_eh_enq (enquiry_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS enquiry_status (
+        id         BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        name       VARCHAR(255) NULL,
+        color      VARCHAR(11) NULL,
+        status     TINYINT(1) NULL DEFAULT 0,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        deleted_at TIMESTAMP NULL DEFAULT NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     """,
     """
@@ -144,12 +157,16 @@ def get_conn():
 
 
 def init_db():
+    global _default_status_id, _status_map_cache
     _cols_cache.clear()
+    _default_status_id = None
+    _status_map_cache = None
     try:
         with get_conn() as conn:
             with conn.cursor() as cur:
                 for stmt in SCHEMA:
                     cur.execute(stmt)
+        get_default_enquiry_status_id()
         return
     except Exception:
         pass
@@ -171,6 +188,7 @@ def init_db():
         with conn.cursor() as cur:
             for stmt in SCHEMA:
                 cur.execute(stmt)
+    get_default_enquiry_status_id()
 
 
 def _get_table_meta(conn, table_name):
@@ -189,7 +207,10 @@ def _get_table_meta(conn, table_name):
 def query(sql, args=None, one=False):
     with get_conn() as conn:
         with conn.cursor() as cur:
-            cur.execute(sql, args or ())
+            if args is None:
+                cur.execute(sql)
+            else:
+                cur.execute(sql, args)
             rows = cur.fetchall()
             return (rows[0] if rows else None) if one else rows
 
@@ -197,8 +218,74 @@ def query(sql, args=None, one=False):
 def execute(sql, args=None):
     with get_conn() as conn:
         with conn.cursor() as cur:
-            cur.execute(sql, args or ())
+            if args is None:
+                cur.execute(sql)
+            else:
+                cur.execute(sql, args)
             return cur.lastrowid
+
+
+def get_default_enquiry_status_id():
+    """Resolve (or create) the 'New' status in `enquiry_status` and return its id."""
+    global _default_status_id, _status_map_cache
+    if _default_status_id is not None:
+        return _default_status_id
+    if config.CRM_ENQUIRY_STATUS_ID is not None:
+        _default_status_id = config.CRM_ENQUIRY_STATUS_ID
+        return _default_status_id
+
+    target_name = config.CRM_ENQUIRY_STATUS_NAME
+    try:
+        with get_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT id, status, deleted_at FROM enquiry_status "
+                    "WHERE LOWER(TRIM(name))=LOWER(%s) ORDER BY id ASC LIMIT 1",
+                    (target_name,),
+                )
+                row = cur.fetchone()
+                if row:
+                    sid = int(row["id"])
+                    if row.get("deleted_at") is not None or int(row.get("status") or 0) != 1:
+                        cur.execute(
+                            "UPDATE enquiry_status SET status=1, deleted_at=NULL WHERE id=%s",
+                            (sid,),
+                        )
+                    _default_status_id = sid
+                    _status_map_cache = None
+                    return sid
+                cur.execute(
+                    "INSERT INTO enquiry_status (name, color, status) VALUES (%s, %s, 1)",
+                    (target_name, "primary"),
+                )
+                _default_status_id = int(cur.lastrowid)
+                _status_map_cache = None
+                return _default_status_id
+    except Exception:
+        return 0
+
+
+def get_status_map(refresh=False):
+    """Return {id: {'name': ..., 'color': ...}} from `enquiry_status`."""
+    global _status_map_cache
+    if _status_map_cache is not None and not refresh:
+        return _status_map_cache
+    try:
+        rows = query(
+            "SELECT id, TRIM(name) AS name, color, status FROM enquiry_status "
+            "WHERE deleted_at IS NULL ORDER BY id ASC"
+        )
+        _status_map_cache = {
+            int(r["id"]): {
+                "name": (r["name"] or "").strip() or f"Status {r['id']}",
+                "color": (r["color"] or "primary").strip() or "primary",
+                "active": int(r.get("status") or 0) == 1,
+            }
+            for r in rows
+        }
+        return _status_map_cache
+    except Exception:
+        return {}
 
 
 def _clip(v, n):
@@ -423,7 +510,8 @@ def save_lead(lead):
     source = (lead.get("source") or "").strip()
     source_id = (lead.get("source_id") or "").strip()
     dept_id = config.resolve_department_id(lead.get("business_type"))
-    lead_from = _clip(f"Lead Scrapping ({source})" if source else "Lead Scrapping", 255)
+    lead_from = _clip(f"Lead Scrapping ({source})" if source else "Lead Scrapping", 100)
+    default_status_id = get_default_enquiry_status_id()
 
     with _lock:
         with get_conn() as conn:
@@ -537,7 +625,7 @@ def save_lead(lead):
                     "lead_from": lead_from,
                     "remark": remark,
                     "message": message,
-                    "enquiry_status_id": config.CRM_ENQUIRY_STATUS_ID,
+                    "enquiry_status_id": default_status_id,
                 }
                 row_data = _prepare_row_for_table(conn, "enquiries", payload)
                 cols = ", ".join(f"`{k}`" for k in row_data)
@@ -565,7 +653,7 @@ def save_lead(lead):
                             "lead_from": lead_from,
                             "remark": remark,
                             "message": message,
-                            "enquiry_status_id": config.CRM_ENQUIRY_STATUS_ID,
+                            "enquiry_status_id": default_status_id,
                         }
                         hist_row = _prepare_row_for_table(conn, "enquiry_histories", hist_payload)
                         hcols = ", ".join(f"`{k}`" for k in hist_row)
