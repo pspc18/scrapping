@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="/static/manifest.json">
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <title>{% block title %}LeadPulse Pro{% endblock %} · Global Lead Intelligence</title>
+  <link href="/static/vendor/bootstrap.min.css" rel="stylesheet">
+  <link href="/static/vendor/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="/static/css/app.css" rel="stylesheet">
+</head>
+<body>
+<div class="app-shell">
+  <!-- Desktop Sidebar -->
+  <aside class="sidebar">
+    <a class="brand-box" href="/">
+      <img src="/static/icon.svg" alt="LeadPulse">
+      <div>
+        <div class="brand-title">LeadPulse Pro</div>
+        <div class="brand-sub">Global Lead Intelligence</div>
+      </div>
+    </a>
+
+    <nav class="side-nav">
+      <a class="side-link {{ 'active' if active_page == 'dashboard' else '' }}" href="/">
+        <i class="bi bi-grid-1x2-fill"></i><span>Dashboard</span>
+      </a>
+      <a class="side-link {{ 'active' if active_page == 'leads' else '' }}" href="/leads">
+        <i class="bi bi-people-fill"></i><span>Leads Explorer</span>
+      </a>
+      <a class="side-link {{ 'active' if active_page == 'scraper' else '' }}" href="/scraper">
+        <i class="bi bi-radar"></i><span>New Campaign</span>
+      </a>
+      <a class="side-link {{ 'active' if active_page == 'jobs' else '' }}" href="/jobs">
+        <i class="bi bi-activity"></i><span>Jobs Monitor</span>
+        <span class="badge bg-success ms-auto d-none" id="sideJobBadge">Live</span>
+      </a>
+    </nav>
+
+    <div class="sync-panel">
+      <div class="sync-label">CRM Database Sync</div>
+      <div class="sync-val" id="sideSyncBadge">Pending: 0 / 100</div>
+      <div class="d-flex gap-2">
+        <button class="btn btn-sm btn-brand flex-fill" id="btnSyncNow"><i class="bi bi-cloud-upload"></i> Sync</button>
+        <button class="btn btn-sm btn-outline-light flex-fill" id="btnPullCrm"><i class="bi bi-cloud-download"></i> Pull</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Workspace -->
+  <div class="main-wrap">
+    <!-- Mobile Native App Bar -->
+    <header class="mobile-header">
+      <div class="d-flex align-items-center gap-2">
+        <img src="/static/icon.svg" alt="" width="28" height="28" style="border-radius:8px;">
+        <span class="mobile-header-title">{% block mobile_title %}LeadPulse Pro{% endblock %}</span>
+      </div>
+      <div class="d-flex align-items-center gap-2">
+        <button class="btn btn-sm btn-light border" id="mbSyncBtn" title="Sync to MySQL">
+          <i class="bi bi-cloud-upload text-success"></i>
+          <span class="small fw-semibold" id="mbSyncCount">0</span>
+        </button>
+        <a href="/scraper" class="btn btn-sm btn-brand"><i class="bi bi-plus-lg"></i></a>
+      </div>
+    </header>
+
+    <!-- Desktop Header -->
+    <header class="topbar">
+      <div>
+        <h1 class="topbar-title">{% block page_title %}Overview{% endblock %}</h1>
+        <p class="topbar-sub">{% block page_subtitle %}Real-time lead extraction, deduplication &amp; CRM sync{% endblock %}</p>
+      </div>
+      <div class="d-flex align-items-center gap-2">
+        {% block top_actions %}
+        <a href="/scraper" class="btn btn-brand btn-sm px-3 py-2"><i class="bi bi-plus-circle me-1"></i> New Scrape Campaign</a>
+        {% endblock %}
+      </div>
+    </header>
+
+    <main class="page-body">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+
+<!-- Native Mobile Bottom Tab Bar -->
+<nav class="mobile-bottom-nav">
+  <a class="mb-nav-item {{ 'active' if active_page == 'dashboard' else '' }}" href="/">
+    <i class="bi bi-grid-1x2{{ '-fill' if active_page == 'dashboard' else '' }}"></i><span>Home</span>
+  </a>
+  <a class="mb-nav-item {{ 'active' if active_page == 'leads' else '' }}" href="/leads">
+    <i class="bi bi-people{{ '-fill' if active_page == 'leads' else '' }}"></i><span>Leads</span>
+  </a>
+  <a class="mb-nav-item {{ 'active' if active_page == 'scraper' else '' }}" href="/scraper">
+    <i class="bi bi-plus-circle{{ '-fill' if active_page == 'scraper' else '' }}"></i><span>Scrape</span>
+  </a>
+  <a class="mb-nav-item {{ 'active' if active_page == 'jobs' else '' }}" href="/jobs">
+    <i class="bi bi-activity"></i><span>Jobs</span>
+    <span class="mb-dot d-none" id="mbJobDot"></span>
+  </a>
+</nav>
+
+<!-- Toast Container -->
+<div class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index:1080; margin-bottom:64px;">
+  <div id="appToast" class="toast align-items-center text-bg-dark border-0" role="alert">
+    <div class="d-flex">
+      <div class="toast-body" id="appToastMsg">Done</div>
+      <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+    </div>
+  </div>
+</div>
+
+<script src="/static/vendor/bootstrap.bundle.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => (s ?? '').toString().replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function api(url, opts) {
+  const r = await fetch(url, opts);
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || r.statusText);
+  return d;
+}
+function showToast(msg, isErr) {
+  const el = $('appToast');
+  el.className = 'toast align-items-center border-0 ' + (isErr ? 'text-bg-danger' : 'text-bg-dark');
+  $('appToastMsg').textContent = msg;
+  bootstrap.Toast.getOrCreateInstance(el, {delay: 3200}).show();
+}
+function fillSelect(el, list, firstLabel) {
+  const cur = el.value;
+  el.innerHTML = `<option value="">${firstLabel}</option>` + list.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
+  el.disabled = list.length === 0;
+  if (list.includes(cur)) el.value = cur;
+}
+async function refreshGlobalBadges() {
+  try {
+    const [st, js] = await Promise.all([api('/api/stats'), api('/api/jobs')]);
+    const pend = st.pending_sync || 0, bsz = st.batch_size || 100;
+    if ($('sideSyncBadge')) $('sideSyncBadge').textContent = `Pending: ${pend} / ${bsz}`;
+    if ($('mbSyncCount')) $('mbSyncCount').textContent = pend;
+    const live = js.some(j => j.status === 'running' || j.status === 'paused' || j.status === 'queued');
+    if ($('sideJobBadge')) $('sideJobBadge').classList.toggle('d-none', !live);
+    if ($('mbJobDot')) $('mbJobDot').classList.toggle('d-none', !live);
+  } catch (e) {}
+}
+async function doSyncPush(btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const r = await api('/api/sync/push', {method: 'POST'});
+    showToast(`Synced ${r.synced || 0} leads to MySQL (Pending: ${r.pending || 0})`);
+    refreshGlobalBadges();
+  } catch (e) { showToast(e.message, true); }
+  finally { if (btn) btn.disabled = false; }
+}
+async function doSyncPull(btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const r = await api('/api/sync/pull', {method: 'POST'});
+    showToast(`Pulled ${r.pulled || 0} leads from MySQL CRM`);
+    refreshGlobalBadges();
+    if (typeof onGlobalRefresh === 'function') onGlobalRefresh();
+  } catch (e) { showToast(e.message, true); }
+  finally { if (btn) btn.disabled = false; }
+}
+if ($('btnSyncNow')) $('btnSyncNow').onclick = () => doSyncPush($('btnSyncNow'));
+if ($('mbSyncBtn')) $('mbSyncBtn').onclick = () => doSyncPush($('mbSyncBtn'));
+if ($('btnPullCrm')) $('btnPullCrm').onclick = () => doSyncPull($('btnPullCrm'));
+refreshGlobalBadges();
+setInterval(refreshGlobalBadges, 6000);
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

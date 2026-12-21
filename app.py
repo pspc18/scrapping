@@ -134,7 +134,41 @@ def build_where(args):
 @app.route("/")
 def index():
     return render_template(
-        "index.html",
+        "dashboard.html",
+        active_page="dashboard",
+        has_google=bool(config.GOOGLE_PLACES_API_KEY),
+        presets=config.BUSINESS_PRESETS,
+        statuses=PRE_LEAD_STATUSES,
+    )
+
+
+@app.route("/leads")
+def page_leads():
+    return render_template(
+        "leads.html",
+        active_page="leads",
+        has_google=bool(config.GOOGLE_PLACES_API_KEY),
+        presets=config.BUSINESS_PRESETS,
+        statuses=PRE_LEAD_STATUSES,
+    )
+
+
+@app.route("/scraper")
+def page_scraper():
+    return render_template(
+        "scraper.html",
+        active_page="scraper",
+        has_google=bool(config.GOOGLE_PLACES_API_KEY),
+        presets=config.BUSINESS_PRESETS,
+        statuses=PRE_LEAD_STATUSES,
+    )
+
+
+@app.route("/jobs")
+def page_jobs():
+    return render_template(
+        "jobs.html",
+        active_page="jobs",
         has_google=bool(config.GOOGLE_PLACES_API_KEY),
         presets=config.BUSINESS_PRESETS,
         statuses=PRE_LEAD_STATUSES,
@@ -312,10 +346,21 @@ def api_start_job():
         "split_districts": bool(p.get("split_districts", True)),
         "district_level": p.get("district_level") or None,
         "keywords": [k.strip() for k in p.get("keywords", []) if k.strip()] or preset_kw,
+        "deep_scrape": bool(p.get("deep_scrape", True)),
         "crawl_websites": bool(p.get("crawl_websites", True)),
         "only_with_phone": bool(p.get("only_with_phone", False)),
     }
     return jsonify({"job_id": jobs.start_job(params)})
+
+
+@app.post("/api/jobs/<int:job_id>/pause")
+def api_pause_job(job_id):
+    return jsonify({"ok": jobs.pause_job(job_id)})
+
+
+@app.post("/api/jobs/<int:job_id>/resume")
+def api_resume_job(job_id):
+    return jsonify({"ok": jobs.resume_job(job_id)})
 
 
 @app.post("/api/jobs/<int:job_id>/stop")

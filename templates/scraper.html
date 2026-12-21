@@ -1,0 +1,202 @@
+{% extends "base.html" %}
+{% block title %}New Campaign{% endblock %}
+{% block mobile_title %}New Scrape{% endblock %}
+{% block page_title %}New Scrape Campaign{% endblock %}
+{% block page_subtitle %}Configure target region, industry preset &amp; deep-crawl options{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="saas-card p-3 p-md-4">
+      <h6 class="fw-bold mb-3"><i class="bi bi-briefcase me-1 text-success"></i> 1. Business Category</h6>
+      <div class="row g-2 mb-3">
+        <div class="col-md-4">
+          <div class="preset-tile active" data-preset="library">
+            <div class="fw-bold small">Self-Study Libraries</div>
+            <div class="text-muted" style="font-size:11px">Libraries, reading rooms</div>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="preset-tile" data-preset="offset">
+            <div class="fw-bold small">Offset &amp; Printing</div>
+            <div class="text-muted" style="font-size:11px">Printers, binders, signage</div>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="preset-tile" data-preset="custom">
+            <div class="fw-bold small">Custom Industry</div>
+            <div class="text-muted" style="font-size:11px">Any custom niche</div>
+          </div>
+        </div>
+      </div>
+      <div class="mb-3 d-none" id="customBTypeWrap">
+        <label class="form-label small fw-semibold">Custom Category Name</label>
+        <input id="sCustomBType" class="form-control form-control-sm" placeholder="e.g. coaching, gyms, clinics">
+      </div>
+
+      <hr>
+      <h6 class="fw-bold mb-3"><i class="bi bi-geo-alt me-1 text-success"></i> 2. Target Region</h6>
+      <div class="row g-3">
+        <div class="col-md-6">
+          <label class="form-label small fw-semibold">Countries (Ctrl+click for multiple)</label>
+          <input class="form-control form-control-sm mb-1" id="cSearch" placeholder="Type to filter countries...">
+          <select id="sCountries" class="form-select form-select-sm" multiple></select>
+          <div class="form-check mt-2">
+            <input class="form-check-input" type="checkbox" id="sWorld">
+            <label class="form-check-label small" for="sWorld">Whole world (all countries)</label>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label small fw-semibold">State <span class="text-muted fw-normal">(single country)</span></label>
+          <select id="sState" class="form-select form-select-sm mb-2" disabled><option value="">All states</option></select>
+          <label class="form-label small fw-semibold">District <span class="text-muted fw-normal">(optional)</span></label>
+          <select id="sDistrict" class="form-select form-select-sm mb-2" disabled><option value="">All districts</option></select>
+          <label class="form-label small fw-semibold">City / Locality <span class="text-muted fw-normal">(optional)</span></label>
+          <input id="sCity" class="form-control form-control-sm mb-2" placeholder="e.g. Kota, Mukherjee Nagar">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="sSplit" checked>
+            <label class="form-check-label small" for="sSplit">Scan district by district (accurate tagging)</label>
+          </div>
+          <label class="form-label small mt-2">District admin level <span class="text-muted">(auto if blank)</span></label>
+          <input id="sLevel" type="number" min="3" max="10" class="form-control form-control-sm" placeholder="auto">
+        </div>
+      </div>
+
+      <hr>
+      <h6 class="fw-bold mb-3"><i class="bi bi-sliders me-1 text-success"></i> 3. Engine, Deep Scrape &amp; Keywords</h6>
+      <div class="d-flex flex-wrap gap-3 mb-3">
+        <div class="form-check">
+          <input class="form-check-input" type="radio" name="src" value="gmaps_free" id="srcGFree" checked>
+          <label class="form-check-label fw-medium" for="srcGFree">Google Maps <span class="badge bg-success">FREE · Best</span></label>
+        </div>
+        <div class="form-check">
+          <input class="form-check-input" type="radio" name="src" value="osm" id="srcOsm">
+          <label class="form-check-label" for="srcOsm">OpenStreetMap <span class="badge bg-secondary">free</span></label>
+        </div>
+        <div class="form-check">
+          <input class="form-check-input" type="radio" name="src" value="google" id="srcG" {{ '' if has_google else 'disabled' }}>
+          <label class="form-check-label" for="srcG">Google Places API</label>
+        </div>
+        <div class="form-check">
+          <input class="form-check-input" type="radio" name="src" value="both" id="srcB" {{ '' if has_google else 'disabled' }}>
+          <label class="form-check-label" for="srcB">OSM + Paid API</label>
+        </div>
+      </div>
+
+      <div class="p-3 rounded-3 mb-3" style="background:#f0fdf4; border:1px solid #bbf7d0;">
+        <div class="form-check form-switch">
+          <input class="form-check-input" type="checkbox" id="sDeep" checked>
+          <label class="form-check-label fw-bold text-success-emphasis" for="sDeep">Deep Area Scrape Mode (Complete Coverage)</label>
+        </div>
+        <div class="small text-muted mt-1">
+          Scrolls up to the end of Google Maps results and automatically expands into discovered sub-localities &amp; directional zones while skipping already-stored duplicates.
+        </div>
+      </div>
+
+      <label class="form-label small fw-semibold">Search Keywords (one per line)</label>
+      <textarea id="sKeywords" class="form-control form-control-sm mb-3" rows="3"></textarea>
+
+      <div class="d-flex flex-column gap-2 mb-4">
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" id="sCrawl" checked>
+          <label class="form-check-label small" for="sCrawl">Crawl lead websites for WhatsApp (wa.me) links &amp; email</label>
+        </div>
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" id="sOnlyPhone">
+          <label class="form-check-label small" for="sOnlyPhone">Save only leads that have a phone / WhatsApp number</label>
+        </div>
+      </div>
+
+      <div class="d-flex align-items-center gap-3">
+        <button class="btn btn-brand px-4 py-2" id="btnStart"><i class="bi bi-play-fill me-1"></i> Launch Scrape Campaign</button>
+        <span id="startMsg" class="small"></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="saas-card p-3 p-md-4">
+      <h6 class="fw-bold mb-3"><i class="bi bi-shield-check text-success me-1"></i> Smart Safeguards</h6>
+      <ul class="small text-muted ps-3 mb-0 d-flex flex-column gap-2">
+        <li><b>Zero Duplicate Clicks:</b> Already-stored leads in your local database or CRM are skipped before opening details.</li>
+        <li><b>Pause &amp; Resume Anytime:</b> Pause long campaigns from the Jobs Monitor and resume right from the saved checkpoint.</li>
+        <li><b>Auto CRM Batch Sync:</b> Buffered safely in local storage and synced to MySQL every 100 leads or on completion.</li>
+        <li><b>Best Practice:</b> Run 1 state or district at a time with 2–4 targeted keywords for maximum quality and zero IP throttling.</li>
+      </ul>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const PRESETS = {{ presets | tojson_safe | safe }};
+let selectedPreset = new URLSearchParams(location.search).get('preset') || 'library';
+let countries = [];
+
+function applyPreset(p) {
+  selectedPreset = p;
+  document.querySelectorAll('.preset-tile').forEach(el => el.classList.toggle('active', el.dataset.preset === p));
+  $('customBTypeWrap').classList.toggle('d-none', p !== 'custom');
+  if (PRESETS[p]) $('sKeywords').value = PRESETS[p].keywords.join('\n');
+  else if (p === 'custom') $('sKeywords').value = '';
+}
+document.querySelectorAll('.preset-tile').forEach(el => el.onclick = () => applyPreset(el.dataset.preset));
+applyPreset(selectedPreset);
+
+function renderCountries() {
+  const f = $('cSearch').value.toLowerCase(), sel = [...$('sCountries').selectedOptions].map(o => o.value);
+  $('sCountries').innerHTML = countries.filter(c => !f || c.name.toLowerCase().includes(f) || c.code.toLowerCase() === f || sel.includes(c.code))
+    .map(c => `<option value="${c.code}" ${sel.includes(c.code) ? 'selected' : ''}>${esc(c.name)} (${c.code})</option>`).join('');
+}
+$('cSearch').oninput = renderCountries;
+$('sWorld').onchange = () => { $('sCountries').disabled = $('cSearch').disabled = $('sWorld').checked; updateStates(); };
+$('sCountries').onchange = updateStates;
+
+async function updateStates() {
+  const sel = [...$('sCountries').selectedOptions].map(o => o.value);
+  fillSelect($('sDistrict'), [], 'All districts');
+  if (sel.length !== 1 || $('sWorld').checked) { fillSelect($('sState'), [], 'All states'); return; }
+  $('sState').innerHTML = '<option>Loading states...</option>';
+  try { fillSelect($('sState'), await api('/api/admin-areas?country=' + sel[0]), 'All states'); }
+  catch (e) { fillSelect($('sState'), [], 'All states (unavailable)'); }
+}
+$('sState').onchange = async () => {
+  const cc = $('sCountries').value, st = $('sState').value;
+  if (!st) { fillSelect($('sDistrict'), [], 'All districts'); return; }
+  $('sDistrict').innerHTML = '<option>Loading districts...</option>';
+  try { fillSelect($('sDistrict'), await api(`/api/admin-areas?country=${cc}&state=${encodeURIComponent(st)}&level=${$('sLevel').value}`), 'All districts'); }
+  catch (e) { fillSelect($('sDistrict'), [], 'All districts'); }
+};
+$('sLevel').onchange = () => $('sState').onchange();
+
+$('btnStart').onclick = async () => {
+  const bt = selectedPreset === 'custom' ? ($('sCustomBType').value.trim().toLowerCase() || 'custom') : selectedPreset;
+  const body = {
+    countries: $('sWorld').checked ? ['ALL'] : [...$('sCountries').selectedOptions].map(o => o.value),
+    state: $('sState').value, district: $('sDistrict').value, city: $('sCity').value.trim(),
+    business_type: bt,
+    source: document.querySelector('input[name=src]:checked').value,
+    split_districts: $('sSplit').checked, district_level: $('sLevel').value || null,
+    deep_scrape: $('sDeep').checked,
+    keywords: $('sKeywords').value.split('\n'),
+    crawl_websites: $('sCrawl').checked, only_with_phone: $('sOnlyPhone').checked,
+  };
+  if ($('sWorld').checked && !confirm('Whole-world scraping takes many hours. Continue?')) return;
+  try {
+    const d = await api('/api/jobs', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+    showToast(`Job #${d.job_id} started`);
+    location.href = '/jobs?id=' + d.job_id;
+  } catch (e) {
+    $('startMsg').innerHTML = `<span class="text-danger fw-semibold">${esc(e.message)}</span>`;
+  }
+};
+
+(async () => {
+  countries = await (await fetch('/static/countries.json')).json();
+  renderCountries();
+  const inOpt = [...$('sCountries').options].find(o => o.value === 'IN');
+  if (inOpt) { inOpt.selected = true; updateStates(); }
+})();
+</script>
+{% endblock %}

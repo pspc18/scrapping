@@ -17,6 +17,7 @@ with open(os.path.join(config.BASE_DIR, "static", "india_areas.json"), encoding=
     INDIA_AREAS = json.load(f)
 
 _stop_flags = {}
+_pause_events = {}
 
 
 class JobStopped(Exception):
@@ -99,6 +100,16 @@ class Job:
     def check_stop(self):
         if _stop_flags.get(self.id) and _stop_flags[self.id].is_set():
             raise JobStopped()
+        pause_ev = _pause_events.get(self.id)
+        if pause_ev and not pause_ev.is_set():
+            self.log("Job paused by user")
+            local_store.update_job(self.id, status="paused", message="Paused by user")
+            while not pause_ev.is_set():
+                if _stop_flags.get(self.id) and _stop_flags[self.id].is_set():
+                    raise JobStopped()
+                pause_ev.wait(0.4)
+            local_store.update_job(self.id, status="running", message="Resumed by user")
+            self.log("Job resumed by user")
 
     # ---------------- locations ----------------
     def locations(self, cc):
@@ -252,18 +263,41 @@ class Job:
                         before = self.found
                         try:
                             if source in ("gmaps_free", "all"):
+                                deep = bool(self.p.get("deep_scrape", True))
                                 for ki, kw in enumerate(keywords):
                                     if ci == start_ci and li == start_li and ki <= start_ki:
                                         continue
                                     self.check_stop()
-                                    self.log(f"Searching Google Maps (Free): '{kw} in {label}'")
+                                    self.log(f"Searching Google Maps (Free{' · Deep' if deep else ''}): '{kw} in {label}'")
+                                    discovered_areas = []
                                     for raw in gm.search(
                                         f"{kw} in {label}", cname, cc,
                                         state=loc["state"], district=loc["district"], city=loc.get("city"),
-                                        seen_ids=seen_gmaps, stop_check=self.check_stop,
+                                        seen_ids=seen_gmaps, max_scrolls=60 if deep else 25,
+                                        stop_check=self.check_stop,
                                     ):
                                         self.check_stop()
+                                        a = (raw.get("area") or "").strip()
+                                        if a and a.lower() not in (x.lower() for x in discovered_areas):
+                                            discovered_areas.append(a)
                                         self.finalize_and_save(raw)
+
+                                    if deep:
+                                        sub_targets = discovered_areas[:8] + [
+                                            f"{d} {label}" for d in ("north", "south", "east", "west", "central")
+                                        ]
+                                        for sub in sub_targets:
+                                            self.check_stop()
+                                            sub_q = f"{kw} in {sub}, {label}" if sub in discovered_areas else f"{kw} in {sub}"
+                                            self.log(f"Deep scan sub-area: '{sub_q}'")
+                                            for raw in gm.search(
+                                                sub_q, cname, cc,
+                                                state=loc["state"], district=loc["district"], city=loc.get("city"),
+                                                seen_ids=seen_gmaps, max_scrolls=30,
+                                                stop_check=self.check_stop,
+                                            ):
+                                                self.check_stop()
+                                                self.finalize_and_save(raw)
                                     self.save_checkpoint(ci, li, ki)
                             if source in ("osm", "both", "all") and loc.get("area_id"):
                                 els = osm.fetch_libraries(loc["area_id"], self.log)
@@ -318,20 +352,56 @@ class Job:
             local_store.update_job(self.id, status="failed", finished_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
         finally:
             _stop_flags.pop(self.id, None)
+            _pause_events.pop(self.id, None)
+
+
+def _spawn_job(job_id, params, resume_row=None):
+    _stop_flags[job_id] = threading.Event()
+    ev = threading.Event()
+    ev.set()
+    _pause_events[job_id] = ev
+    threading.Thread(target=Job(job_id, params, resume_row=resume_row).run, daemon=True).start()
 
 
 def start_job(params):
     bid, blbl = db.make_batch_info(params.get("business_type"), _job_target_label(params))
     job_id = local_store.create_job(params, batch_id=bid, batch_label=blbl)
-    _stop_flags[job_id] = threading.Event()
-    threading.Thread(target=Job(job_id, params).run, daemon=True).start()
+    _spawn_job(job_id, params)
     return job_id
+
+
+def pause_job(job_id):
+    ev = _pause_events.get(job_id)
+    if ev and ev.is_set():
+        ev.clear()
+        local_store.update_job(job_id, message="Pausing after current step...")
+        return True
+    return False
+
+
+def resume_job(job_id):
+    ev = _pause_events.get(job_id)
+    if ev:
+        ev.set()
+        return True
+    row = local_store.get_job(job_id)
+    if row and row.get("status") in ("paused", "stopped"):
+        try:
+            params = json.loads(row.get("params") or "{}")
+        except Exception:
+            return False
+        _spawn_job(job_id, params, resume_row=row)
+        return True
+    return False
 
 
 def stop_job(job_id):
     ev = _stop_flags.get(job_id)
     if ev:
         ev.set()
+        pev = _pause_events.get(job_id)
+        if pev:
+            pev.set()
         return True
     return False
 
@@ -348,8 +418,7 @@ def mark_orphans():
         except Exception:
             local_store.update_job(jid, status="failed", message="Invalid params on resume")
             continue
-        _stop_flags[jid] = threading.Event()
-        threading.Thread(target=Job(jid, params, resume_row=row).run, daemon=True).start()
+        _spawn_job(jid, params, resume_row=row)
 
 
 def list_admin_areas(cc, state=None, district_level=None):

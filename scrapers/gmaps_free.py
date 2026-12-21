@@ -127,10 +127,14 @@ class FreeGMapsSession:
             except Exception:
                 pass
 
-    def _scroll_results(self, max_scrolls=25, stop_check=None):
+    def _scroll_results(self, max_scrolls=60, stop_check=None):
         feed = self._page.locator('div[role="feed"]')
         if not feed.count():
             return
+        try:
+            feed.first.hover()
+        except Exception:
+            pass
         prev_count = 0
         stagnant = 0
         for _ in range(max_scrolls):
@@ -138,15 +142,16 @@ class FreeGMapsSession:
                 stop_check()
             try:
                 feed.first.evaluate("el => el.scrollTop = el.scrollHeight")
+                self._page.mouse.wheel(0, 1400)
             except Exception:
                 break
-            self._page.wait_for_timeout(900)
+            self._page.wait_for_timeout(950)
             if self._page.locator("text=You've reached the end of the list").count():
                 break
             count = self._page.locator('a[href*="/maps/place/"]').count()
             if count == prev_count:
                 stagnant += 1
-                if stagnant >= 3:
+                if stagnant >= 4:
                     break
             else:
                 stagnant = 0
@@ -180,6 +185,8 @@ class FreeGMapsSession:
         except Exception as e:
             self.log(f"GMaps load failed for '{query}': {e}")
             return
+        if stop_check:
+            stop_check()
 
         if "/maps/place/" in page.url and not page.locator('div[role="feed"]').count():
             sid = _extract_source_id(page.url, query)

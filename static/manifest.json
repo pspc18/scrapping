@@ -1,0 +1,17 @@
+{
+  "name": "LeadPulse Pro",
+  "short_name": "LeadPulse",
+  "description": "Global B2B Lead Intelligence & Deep Scraper",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "/static/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

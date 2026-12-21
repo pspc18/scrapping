@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block mobile_title %}LeadPulse Pro{% endblock %}
+{% block page_title %}Executive Dashboard{% endblock %}
+{% block page_subtitle %}Overview of extracted leads, WhatsApp reachability &amp; active scraping campaigns{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="kpi-card">
+      <div><div class="kpi-val" id="kTotal">0</div><div class="kpi-lbl">Total Leads</div></div>
+      <div class="kpi-icon bg-primary-subtle text-primary"><i class="bi bi-database-fill"></i></div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="kpi-card">
+      <div><div class="kpi-val text-warning" id="kPending">0</div><div class="kpi-lbl">Pending Calls</div></div>
+      <div class="kpi-icon bg-warning-subtle text-warning"><i class="bi bi-telephone-inbound-fill"></i></div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="kpi-card">
+      <div><div class="kpi-val text-success" id="kWaV">0</div><div class="kpi-lbl">WA Verified</div></div>
+      <div class="kpi-icon bg-success-subtle text-success"><i class="bi bi-whatsapp"></i></div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="kpi-card">
+      <div><div class="kpi-val text-info" id="kWaP">0</div><div class="kpi-lbl">WA Probable</div></div>
+      <div class="kpi-icon bg-info-subtle text-info"><i class="bi bi-chat-dots-fill"></i></div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="kpi-card">
+      <div><div class="kpi-val" id="kPhone">0</div><div class="kpi-lbl">With Mobile</div></div>
+      <div class="kpi-icon bg-secondary-subtle text-secondary"><i class="bi bi-phone-fill"></i></div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl-2">
+    <div class="kpi-card">
+      <div><div class="kpi-val" id="kBatches">0</div><div class="kpi-lbl">Batches</div></div>
+      <div class="kpi-icon bg-dark-subtle text-dark"><i class="bi bi-layers-fill"></i></div>
+    </div>
+  </div>
+</div>
+
+<!-- Quick Launch -->
+<div class="saas-card mb-4">
+  <div class="saas-card-header">
+    <h6><i class="bi bi-lightning-charge-fill text-warning me-1"></i> Quick Launch Campaign</h6>
+    <a href="/scraper" class="small text-decoration-none fw-semibold">Open Full Builder &rarr;</a>
+  </div>
+  <div class="p-3">
+    <div class="row g-3">
+      <div class="col-md-4">
+        <a href="/scraper?preset=library" class="text-decoration-none text-dark d-block preset-tile h-100">
+          <div class="d-flex align-items-center gap-2 mb-1">
+            <span class="badge bg-success-subtle text-success"><i class="bi bi-book-half"></i></span>
+            <span class="fw-bold">Self-Study / Seating Libraries</span>
+          </div>
+          <div class="small text-muted">Deep scrape libraries, study halls &amp; reading rooms with phone &amp; WhatsApp.</div>
+        </a>
+      </div>
+      <div class="col-md-4">
+        <a href="/scraper?preset=offset" class="text-decoration-none text-dark d-block preset-tile h-100">
+          <div class="d-flex align-items-center gap-2 mb-1">
+            <span class="badge bg-primary-subtle text-primary"><i class="bi bi-printer-fill"></i></span>
+            <span class="fw-bold">Offset Printing &amp; Signage</span>
+          </div>
+          <div class="small text-muted">Offset presses, book binders, flex &amp; digital printers across any region.</div>
+        </a>
+      </div>
+      <div class="col-md-4">
+        <a href="/scraper?preset=custom" class="text-decoration-none text-dark d-block preset-tile h-100">
+          <div class="d-flex align-items-center gap-2 mb-1">
+            <span class="badge bg-dark-subtle text-dark"><i class="bi bi-sliders"></i></span>
+            <span class="fw-bold">Custom B2B Industry</span>
+          </div>
+          <div class="small text-muted">Target any niche worldwide with custom keywords &amp; deep area coverage.</div>
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="saas-card h-100">
+      <div class="saas-card-header">
+        <h6><i class="bi bi-layers me-1"></i> Recent Lead Batches</h6>
+        <a href="/leads" class="small text-decoration-none fw-semibold">Explore All &rarr;</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover mb-0">
+          <thead><tr><th>Batch</th><th class="text-end">Leads</th><th></th></tr></thead>
+          <tbody id="dashBatches"><tr><td colspan="3" class="text-center text-muted py-4">Loading...</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="saas-card h-100">
+      <div class="saas-card-header">
+        <h6><i class="bi bi-activity me-1"></i> Recent Scraping Jobs</h6>
+        <a href="/jobs" class="small text-decoration-none fw-semibold">Monitor Jobs &rarr;</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover mb-0">
+          <thead><tr><th>#</th><th>Target</th><th>Status</th><th>Found</th></tr></thead>
+          <tbody id="dashJobs"><tr><td colspan="4" class="text-center text-muted py-4">Loading...</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const statusColor = {running:'primary', paused:'warning', done:'success', failed:'danger', stopped:'secondary', queued:'info'};
+async function loadDashboard() {
+  try {
+    const [st, fl, js] = await Promise.all([api('/api/stats'), api('/api/filters'), api('/api/jobs')]);
+    $('kTotal').textContent = (st.total || 0).toLocaleString();
+    $('kPending').textContent = (st.pending_calls || 0).toLocaleString();
+    $('kWaV').textContent = (st.wa_verified || 0).toLocaleString();
+    $('kWaP').textContent = (st.wa_probable || 0).toLocaleString();
+    $('kPhone').textContent = (st.with_phone || 0).toLocaleString();
+    $('kBatches').textContent = (st.batches || 0).toLocaleString();
+
+    $('dashBatches').innerHTML = (fl.batches || []).slice(0, 6).map(b => `
+      <tr>
+        <td class="small fw-medium">${esc(b.name)}</td>
+        <td class="text-end fw-bold">${b.count}</td>
+        <td class="text-end"><a href="/leads?batch_id=${encodeURIComponent(b.id)}" class="btn btn-sm btn-light border">View</a></td>
+      </tr>`).join('') || '<tr><td colspan="3" class="text-center text-muted py-4">No batches yet</td></tr>';
+
+    $('dashJobs').innerHTML = (js || []).slice(0, 6).map(j => {
+      const p = JSON.parse(j.params || '{}');
+      const target = [p.city, p.district, p.state, (p.countries || []).join(',')].filter(Boolean).join(', ');
+      return `<tr>
+        <td>#${j.id}</td>
+        <td class="small">${esc(target)} <span class="text-muted">· ${esc(p.business_type || 'library')}</span></td>
+        <td><span class="badge bg-${statusColor[j.status] || 'secondary'}">${esc(j.status)}</span></td>
+        <td class="fw-semibold">${j.found} <span class="text-muted small">(+${j.inserted})</span></td>
+      </tr>`;
+    }).join('') || '<tr><td colspan="4" class="text-center text-muted py-4">No jobs yet</td></tr>';
+  } catch (e) {}
+}
+function onGlobalRefresh() { loadDashboard(); }
+loadDashboard();
+setInterval(loadDashboard, 6000);
+</script>
+{% endblock %}

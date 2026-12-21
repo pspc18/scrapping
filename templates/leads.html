@@ -1,0 +1,292 @@
+{% extends "base.html" %}
+{% block title %}Leads Explorer{% endblock %}
+{% block mobile_title %}Leads Explorer{% endblock %}
+{% block page_title %}Leads Explorer{% endblock %}
+{% block page_subtitle %}Filter by category, region, WhatsApp status &amp; export clean spreadsheets{% endblock %}
+
+{% block top_actions %}
+<a class="btn btn-sm btn-outline-success" id="btnCsv"><i class="bi bi-filetype-csv me-1"></i> Export CSV</a>
+<a class="btn btn-sm btn-brand" id="btnXlsx"><i class="bi bi-file-earmark-excel me-1"></i> Export Excel</a>
+{% endblock %}
+
+{% block content %}
+<div class="saas-card mb-3">
+  <div class="saas-card-header">
+    <h6><i class="bi bi-funnel me-1"></i> Filters &amp; Search</h6>
+    <div class="d-flex gap-2">
+      <button class="btn btn-sm btn-outline-secondary" id="btnReset"><i class="bi bi-x-circle"></i> Reset</button>
+      <button class="btn btn-sm btn-light border d-lg-none" data-bs-toggle="collapse" data-bs-target="#filterBody">
+        <i class="bi bi-sliders"></i>
+      </button>
+    </div>
+  </div>
+  <div class="collapse show p-3" id="filterBody">
+    <div class="row g-2 align-items-end">
+      <div class="col-12 col-md-4 col-xl-3">
+        <label class="form-label small fw-semibold">Batch</label>
+        <select id="fBatch" class="form-select form-select-sm"><option value="">All batches</option></select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small fw-semibold">Category</label>
+        <select id="fBType" class="form-select form-select-sm">
+          <option value="">All categories</option>
+          {% for k, v in presets.items() %}<option value="{{ k }}">{{ k }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small fw-semibold">Status</label>
+        <select id="fStatus" class="form-select form-select-sm">
+          <option value="">All</option>
+          {% for s in statuses %}<option value="{{ s }}">{{ s.replace('_',' ') }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label small fw-semibold">WhatsApp</label>
+        <select id="fWa" class="form-select form-select-sm">
+          <option value="">All</option>
+          <option value="any">Has WhatsApp</option>
+          <option value="verified">Verified only</option>
+          <option value="probable">Probable only</option>
+          <option value="none">No WhatsApp</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-2 col-xl-3">
+        <label class="form-label small fw-semibold">Source</label>
+        <select id="fSource" class="form-select form-select-sm"><option value="">All sources</option></select>
+      </div>
+
+      <div class="col-6 col-md-2"><label class="form-label small">Country</label><input id="fCountry" class="form-control form-control-sm" placeholder="e.g. India"></div>
+      <div class="col-6 col-md-2"><label class="form-label small">State</label><input id="fState" class="form-control form-control-sm" placeholder="e.g. Rajasthan"></div>
+      <div class="col-6 col-md-2"><label class="form-label small">District</label><input id="fDistrict" class="form-control form-control-sm" placeholder="e.g. Jaipur"></div>
+      <div class="col-6 col-md-2"><label class="form-label small">City</label><input id="fCity" class="form-control form-control-sm" placeholder="e.g. Kota"></div>
+      <div class="col-12 col-md-4"><label class="form-label small">Keyword Search</label><input id="fQ" class="form-control form-control-sm" placeholder="Name, phone, address, pincode..."></div>
+
+      <div class="col-6 col-md-2">
+        <label class="form-label small">Sort</label>
+        <select id="fSort" class="form-select form-select-sm">
+          <option value="newest">Newest</option>
+          <option value="updated">Updated</option>
+          <option value="name">Name</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-4 d-flex gap-3 pb-1">
+        <div class="form-check"><input class="form-check-input" type="checkbox" id="fPhone"><label class="form-check-label small" for="fPhone">Has phone</label></div>
+        <div class="form-check"><input class="form-check-input" type="checkbox" id="fEmail"><label class="form-check-label small" for="fEmail">Has email</label></div>
+      </div>
+      <div class="col-12 col-md-6 d-flex d-lg-none gap-2 mt-2">
+        <a class="btn btn-sm btn-outline-success flex-fill" id="btnCsvMob"><i class="bi bi-filetype-csv"></i> CSV</a>
+        <a class="btn btn-sm btn-brand flex-fill" id="btnXlsxMob"><i class="bi bi-file-earmark-excel"></i> Excel</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Desktop Table -->
+<div class="saas-card desktop-leads-table">
+  <div class="table-responsive">
+    <table class="table table-hover mb-0">
+      <thead>
+        <tr>
+          <th>#</th><th>Firm / Address</th><th>WhatsApp</th><th>Mobile / Email</th>
+          <th>Location</th><th>Batch</th><th>Status</th><th></th>
+        </tr>
+      </thead>
+      <tbody id="leadRows"><tr><td colspan="8" class="text-center text-muted py-5">Loading...</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Mobile Native App Card List -->
+<div class="mobile-leads-list" id="mobileLeadCards"></div>
+
+<!-- Pagination -->
+<div class="d-flex flex-wrap justify-content-between align-items-center mt-3 gap-2">
+  <div class="small text-muted fw-medium" id="pageInfo">0 leads</div>
+  <div class="d-flex align-items-center gap-2">
+    <select id="perPage" class="form-select form-select-sm" style="width:auto">
+      <option value="25">25</option><option value="50" selected>50</option><option value="100">100</option><option value="250">250</option>
+    </select>
+    <button class="btn btn-sm btn-light border" id="prevPg"><i class="bi bi-chevron-left"></i> Prev</button>
+    <button class="btn btn-sm btn-light border" id="nextPg">Next <i class="bi bi-chevron-right"></i></button>
+  </div>
+</div>
+
+<!-- Edit Lead Modal -->
+<div class="modal fade" id="leadModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+  <div class="modal-header">
+    <h6 class="modal-title fw-bold" id="mTitle">Edit Lead</h6>
+    <button class="btn-close" data-bs-dismiss="modal"></button>
+  </div>
+  <div class="modal-body">
+    <div class="mb-2"><label class="form-label small fw-semibold">Firm / Name</label><input id="mName" class="form-control form-control-sm"></div>
+    <div class="row g-2 mb-2">
+      <div class="col-6"><label class="form-label small fw-semibold">Mobile</label><input id="mMobile" class="form-control form-control-sm"></div>
+      <div class="col-6"><label class="form-label small fw-semibold">Mobile 2 / WA</label><input id="mMobile2" class="form-control form-control-sm"></div>
+    </div>
+    <div class="row g-2 mb-2">
+      <div class="col-6"><label class="form-label small fw-semibold">Email</label><input id="mEmail" class="form-control form-control-sm"></div>
+      <div class="col-6"><label class="form-label small fw-semibold">City</label><input id="mCity" class="form-control form-control-sm"></div>
+    </div>
+    <div class="mb-2"><label class="form-label small fw-semibold">Address</label><input id="mAddress" class="form-control form-control-sm"></div>
+    <div class="mb-2"><label class="form-label small fw-semibold">Status</label>
+      <select id="mStatus" class="form-select form-select-sm">
+        {% for s in statuses %}<option value="{{ s }}">{{ s.replace('_',' ') }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="mb-2"><label class="form-label small fw-semibold">Notes</label><textarea id="mNotes" class="form-control form-control-sm" rows="3"></textarea></div>
+  </div>
+  <div class="modal-footer justify-content-between">
+    <button class="btn btn-sm btn-outline-danger" id="mDel"><i class="bi bi-trash"></i> Delete</button>
+    <div class="d-flex gap-2">
+      <button class="btn btn-sm btn-light border" data-bs-dismiss="modal">Cancel</button>
+      <button class="btn btn-sm btn-brand" id="mSave">Save Changes</button>
+    </div>
+  </div>
+</div></div></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let page = 1, total = 0, editing = null, rowsCache = {};
+const urlParams = new URLSearchParams(location.search);
+if (urlParams.get('batch_id')) setTimeout(() => { $('fBatch').value = urlParams.get('batch_id'); loadLeads(); }, 250);
+
+function filterParams() {
+  const p = new URLSearchParams();
+  const add = (k, v) => { if (v) p.set(k, v); };
+  add('batch_id', $('fBatch').value); add('business_type', $('fBType').value);
+  add('status', $('fStatus').value); add('whatsapp', $('fWa').value); add('source', $('fSource').value);
+  add('country', $('fCountry').value.trim()); add('state', $('fState').value.trim());
+  add('district', $('fDistrict').value.trim()); add('city', $('fCity').value.trim());
+  add('q', $('fQ').value.trim());
+  if ($('fPhone').checked) p.set('has_phone', '1');
+  if ($('fEmail').checked) p.set('has_email', '1');
+  return p;
+}
+
+async function loadFilters() {
+  const d = await api('/api/filters');
+  const bSel = $('fBatch'), bCur = bSel.value || urlParams.get('batch_id') || '';
+  bSel.innerHTML = '<option value="">All batches</option>' + (d.batches || []).map(b =>
+    `<option value="${esc(b.id)}">${esc(b.name)} (${b.count})</option>`).join('');
+  if (bCur) bSel.value = bCur;
+  fillSelect($('fSource'), d.sources || [], 'All sources');
+}
+
+async function loadLeads() {
+  const p = filterParams();
+  p.set('page', page); p.set('per_page', $('perPage').value); p.set('sort', $('fSort').value);
+  const d = await api('/api/leads?' + p);
+  total = d.total; rowsCache = {};
+  const start = (page - 1) * d.per_page;
+
+  $('leadRows').innerHTML = d.rows.length ? d.rows.map((r, i) => {
+    rowsCache[r.local_id] = r;
+    const waNum = r.whatsapp_number || r.mobile2 || r.mobile;
+    const waDigits = (waNum || '').replace(/\D/g, '');
+    const wa = waDigits.length >= 10
+      ? `<a class="btn btn-sm wa-btn" target="_blank" href="https://wa.me/${waDigits.length===10?'91'+waDigits:waDigits}"><i class="bi bi-whatsapp"></i> ${esc(waNum)}</a>
+         <div class="mt-1"><span class="badge badge-${r.whatsapp_status || 'none'}">${esc(r.whatsapp_status || 'probable')}</span></div>`
+      : '<span class="text-muted">&ndash;</span>';
+    const links = [
+      r.website ? `<a href="${esc(r.website)}" target="_blank" title="Website"><i class="bi bi-globe"></i></a>` : '',
+      r.maps_url ? `<a href="${esc(r.maps_url)}" target="_blank" title="Google Maps"><i class="bi bi-geo-alt"></i></a>` : '',
+    ].join(' ');
+    const loc = [r.city, r.district, r.state].filter(Boolean).join(', ');
+    return `<tr>
+      <td class="text-muted">${start + i + 1}</td>
+      <td>
+        <div class="firm-name">${esc(r.name || 'Unnamed')} ${links} ${r.business_type ? `<span class="badge text-bg-secondary ms-1">${esc(r.business_type)}</span>` : ''}</div>
+        <div class="firm-addr">${esc(r.address)}</div>
+        ${r.category ? `<span class="small text-muted me-2">${esc(r.category)}</span>` : ''}
+        ${r.rating ? `<span class="small text-warning"><i class="bi bi-star-fill"></i> ${r.rating}${r.reviews ? ` (${r.reviews})` : ''}</span>` : ''}
+      </td>
+      <td>${wa}</td>
+      <td>
+        ${r.mobile ? `<a href="tel:${esc(r.mobile)}" class="fw-semibold text-decoration-none">${esc(r.mobile)}</a>` : '<span class="text-muted">&ndash;</span>'}
+        ${r.mobile2 && r.mobile2 !== r.mobile ? `<div class="small text-muted">${esc(r.mobile2)}</div>` : ''}
+        ${r.email ? `<div class="small"><a href="mailto:${esc(r.email)}">${esc(r.email)}</a></div>` : ''}
+      </td>
+      <td class="small">${esc(loc || r.country || '')}</td>
+      <td class="small text-muted" style="max-width:160px">${esc(r.batch_label || r.batch_id)}</td>
+      <td><span class="badge text-bg-light border">${esc((r.status || 'pending').replace('_',' '))}</span></td>
+      <td><button class="btn btn-sm btn-light border" onclick="editLead(${r.local_id})"><i class="bi bi-pencil"></i></button></td>
+    </tr>`;
+  }).join('') : '<tr><td colspan="8" class="text-center text-muted py-5">No leads found. Try changing filters or launch a new scrape campaign.</td></tr>';
+
+  $('mobileLeadCards').innerHTML = d.rows.length ? d.rows.map(r => {
+    const waNum = r.whatsapp_number || r.mobile2 || r.mobile;
+    const waDigits = (waNum || '').replace(/\D/g, '');
+    const loc = [r.city, r.district, r.state].filter(Boolean).join(', ');
+    return `<div class="lead-mobile-card">
+      <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+        <div class="firm-name">${esc(r.name || 'Unnamed')}</div>
+        <span class="badge text-bg-light border">${esc((r.status || 'pending').replace('_',' '))}</span>
+      </div>
+      <div class="d-flex flex-wrap gap-1 mb-2">
+        ${r.business_type ? `<span class="badge text-bg-secondary">${esc(r.business_type)}</span>` : ''}
+        ${r.rating ? `<span class="badge bg-warning-subtle text-dark"><i class="bi bi-star-fill text-warning"></i> ${r.rating}</span>` : ''}
+        ${loc ? `<span class="badge bg-light text-dark border">${esc(loc)}</span>` : ''}
+      </div>
+      ${r.address ? `<div class="small text-muted mb-2">${esc(r.address)}</div>` : ''}
+      <div class="d-flex gap-2">
+        ${r.mobile ? `<a href="tel:${esc(r.mobile)}" class="btn btn-sm btn-outline-primary flex-fill"><i class="bi bi-telephone"></i> Call</a>` : ''}
+        ${waDigits.length >= 10 ? `<a href="https://wa.me/${waDigits.length===10?'91'+waDigits:waDigits}" target="_blank" class="btn btn-sm wa-btn flex-fill"><i class="bi bi-whatsapp"></i> WhatsApp</a>` : ''}
+        <button class="btn btn-sm btn-light border" onclick="editLead(${r.local_id})"><i class="bi bi-pencil"></i></button>
+      </div>
+    </div>`;
+  }).join('') : '<div class="saas-card p-4 text-center text-muted">No leads found.</div>';
+
+  const pages = Math.max(1, Math.ceil(total / d.per_page));
+  $('pageInfo').textContent = `${total.toLocaleString()} leads · Page ${page} of ${pages}`;
+  $('prevPg').disabled = page <= 1; $('nextPg').disabled = page >= pages;
+  const qs = filterParams().toString();
+  $('btnCsv').href = $('btnCsvMob').href = '/api/export?format=csv&' + qs;
+  $('btnXlsx').href = $('btnXlsxMob').href = '/api/export?format=xlsx&' + qs;
+}
+
+const reload = () => { page = 1; loadLeads(); };
+['fBatch','fBType','fStatus','fWa','fSource','fSort','fPhone','fEmail','perPage'].forEach(id => $(id).onchange = reload);
+let qT;
+['fCountry','fState','fDistrict','fCity','fQ'].forEach(id => $(id).oninput = () => { clearTimeout(qT); qT = setTimeout(reload, 350); });
+$('prevPg').onclick = () => { page--; loadLeads(); };
+$('nextPg').onclick = () => { page++; loadLeads(); };
+$('btnReset').onclick = () => {
+  ['fBatch','fBType','fStatus','fWa','fSource','fCountry','fState','fDistrict','fCity','fQ'].forEach(id => $(id).value = '');
+  $('fPhone').checked = $('fEmail').checked = false;
+  reload();
+};
+
+const modal = new bootstrap.Modal($('leadModal'));
+function editLead(id) {
+  const r = rowsCache[id]; editing = id;
+  $('mTitle').textContent = r.name || 'Edit Lead';
+  $('mName').value = r.name || ''; $('mMobile').value = r.mobile || '';
+  $('mMobile2').value = r.mobile2 || ''; $('mEmail').value = r.email || '';
+  $('mCity').value = r.city || ''; $('mAddress').value = r.address || '';
+  $('mStatus').value = r.status || 'pending'; $('mNotes').value = r.notes || '';
+  modal.show();
+}
+$('mSave').onclick = async () => {
+  await api('/api/leads/' + editing, {
+    method: 'PATCH',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      name: $('mName').value, mobile: $('mMobile').value, mobile2: $('mMobile2').value,
+      email: $('mEmail').value, city: $('mCity').value, address: $('mAddress').value,
+      status: $('mStatus').value, notes: $('mNotes').value,
+    }),
+  });
+  modal.hide(); showToast('Lead updated'); loadLeads(); refreshGlobalBadges();
+};
+$('mDel').onclick = async () => {
+  if (!confirm('Delete this lead?')) return;
+  await api('/api/leads/' + editing, {method: 'DELETE'});
+  modal.hide(); showToast('Lead deleted'); loadLeads(); refreshGlobalBadges();
+};
+
+function onGlobalRefresh() { loadFilters(); loadLeads(); }
+loadFilters();
+loadLeads();
+</script>
+{% endblock %}

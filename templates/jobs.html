@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}Jobs Monitor{% endblock %}
+{% block mobile_title %}Jobs Monitor{% endblock %}
+{% block page_title %}Jobs &amp; Live Monitor{% endblock %}
+{% block page_subtitle %}Pause, resume, stop &amp; inspect real-time scraping logs{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="saas-card">
+      <div class="saas-card-header">
+        <h6><i class="bi bi-list-task me-1"></i> Scrape Queue &amp; History</h6>
+        <a href="/scraper" class="btn btn-sm btn-brand"><i class="bi bi-plus-lg"></i> New Job</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover mb-0">
+          <thead>
+            <tr><th>#</th><th>Target</th><th>Status</th><th>Progress</th><th>Found</th><th>Actions</th></tr>
+          </thead>
+          <tbody id="jobRows"><tr><td colspan="6" class="text-center text-muted py-4">Loading...</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="saas-card">
+      <div class="saas-card-header">
+        <h6 id="logTitle"><i class="bi bi-terminal me-1"></i> Select a job to view logs</h6>
+        <div class="d-flex gap-2" id="logControls"></div>
+      </div>
+      <div class="p-3">
+        <div id="jobLog">No job selected.</div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const statusColor = {running:'primary', paused:'warning', done:'success', failed:'danger', stopped:'secondary', queued:'info'};
+let currentJob = new URLSearchParams(location.search).get('id');
+if (currentJob) currentJob = parseInt(currentJob, 10);
+
+async function jobAction(id, action, ev) {
+  if (ev) ev.stopPropagation();
+  try {
+    await api(`/api/jobs/${id}/${action}`, {method: 'POST'});
+    showToast(`Job #${id} ${action} requested`);
+    loadJobs();
+    refreshGlobalBadges();
+  } catch (e) { showToast(e.message, true); }
+}
+
+function actionButtons(j) {
+  const btns = [];
+  if (j.status === 'running' || j.status === 'queued') {
+    btns.push(`<button class="btn btn-sm btn-outline-warning" onclick="jobAction(${j.id},'pause',event)" title="Pause"><i class="bi bi-pause-fill"></i></button>`);
+    btns.push(`<button class="btn btn-sm btn-outline-danger" onclick="jobAction(${j.id},'stop',event)" title="Stop"><i class="bi bi-stop-fill"></i></button>`);
+  } else if (j.status === 'paused' || j.status === 'stopped') {
+    btns.push(`<button class="btn btn-sm btn-outline-success" onclick="jobAction(${j.id},'resume',event)" title="Resume"><i class="bi bi-play-fill"></i></button>`);
+    if (j.status === 'paused') {
+      btns.push(`<button class="btn btn-sm btn-outline-danger" onclick="jobAction(${j.id},'stop',event)" title="Stop"><i class="bi bi-stop-fill"></i></button>`);
+    }
+  }
+  return `<div class="d-flex gap-1">${btns.join('')}</div>`;
+}
+
+async function loadJobs() {
+  const js = await api('/api/jobs');
+  if (!currentJob && js.length) currentJob = js[0].id;
+  $('jobRows').innerHTML = js.map(j => {
+    const p = JSON.parse(j.params || '{}');
+    const target = [p.city, p.district, p.state, (p.countries || []).join(',')].filter(Boolean).join(', ');
+    return `<tr style="cursor:pointer" onclick="showJob(${j.id})" class="${j.id === currentJob ? 'table-active' : ''}">
+      <td class="fw-semibold">#${j.id}</td>
+      <td class="small">${esc(target)}<div class="text-muted">${esc(p.business_type || 'library')} · ${esc(p.source)}</div></td>
+      <td><span class="badge bg-${statusColor[j.status] || 'secondary'}">${esc(j.status)}</span></td>
+      <td style="min-width:95px">
+        <div class="progress" style="height:7px"><div class="progress-bar bg-success" style="width:${j.progress}%"></div></div>
+        <span class="small text-muted">${j.progress}%</span>
+      </td>
+      <td class="small fw-semibold">${j.found}<div class="text-muted">+${j.inserted} new</div></td>
+      <td>${actionButtons(j)}</td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="6" class="text-center text-muted py-4">No jobs yet</td></tr>';
+  if (currentJob) showJob(currentJob);
+}
+
+async function showJob(id) {
+  currentJob = id;
+  const j = await api('/api/jobs/' + id);
+  if (!j) return;
+  $('logTitle').innerHTML = `<i class="bi bi-terminal me-1"></i> Job #${id} — <span class="badge bg-${statusColor[j.status] || 'secondary'}">${esc(j.status)}</span>`;
+  $('logControls').innerHTML = actionButtons(j);
+  const box = $('jobLog'), atBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 25;
+  box.textContent = j.log || j.message || '(waiting to start...)';
+  if (atBottom) box.scrollTop = box.scrollHeight;
+}
+
+loadJobs();
+setInterval(loadJobs, 2500);
+</script>
+{% endblock %}
