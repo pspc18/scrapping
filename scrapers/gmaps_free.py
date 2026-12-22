@@ -104,15 +104,17 @@ def parse_address_parts(address, default_state=None, default_district=None, defa
 class FreeGMapsSession:
     """Reusable Playwright browser session for scraping multiple queries in one job."""
 
+    RECYCLE_EVERY = 20
+
     def __init__(self, log=print):
         self.log = log
         self._pw = None
         self._browser = None
         self._context = None
         self._page = None
+        self._query_count = 0
 
-    def __enter__(self):
-        self._pw = sync_playwright().start()
+    def _open_browser(self):
         self._browser = _launch_browser(self._pw)
         self._context = self._browser.new_context(
             locale="en-US",
@@ -134,15 +136,37 @@ class FreeGMapsSession:
 
         self._context.route("**/*", _route_filter)
         self._page = self._context.new_page()
+
+    def _close_browser(self):
+        for obj in (self._context, self._browser):
+            try:
+                if obj:
+                    obj.close()
+            except Exception:
+                pass
+        self._context = None
+        self._browser = None
+        self._page = None
+
+    def _maybe_recycle(self):
+        self._query_count += 1
+        if self._query_count % self.RECYCLE_EVERY == 0:
+            self.log("Recycling browser session to free RAM/CPU...")
+            self._close_browser()
+            self._open_browser()
+
+    def __enter__(self):
+        self._pw = sync_playwright().start()
+        self._open_browser()
         return self
 
     def __exit__(self, exc_type, exc, tb):
-        for obj in (self._context, self._browser, self._pw):
-            try:
-                if obj:
-                    obj.close() if hasattr(obj, "close") else obj.stop()
-            except Exception:
-                pass
+        self._close_browser()
+        try:
+            if self._pw:
+                self._pw.stop()
+        except Exception:
+            pass
 
     def _scroll_results(self, max_scrolls=60, stop_check=None):
         feed = self._page.locator('div[role="feed"]')
@@ -193,6 +217,7 @@ class FreeGMapsSession:
     def search(self, query, country_name, country_code, state=None, district=None, city=None,
                seen_ids=None, max_scrolls=25, stop_check=None):
         """Yield parsed lead dicts for a Google Maps search query, skipping duplicates."""
+        self._maybe_recycle()
         seen_ids = seen_ids if seen_ids is not None else set()
         url = f"https://www.google.com/maps/search/{quote_plus(query)}?hl=en"
         page = self._page
