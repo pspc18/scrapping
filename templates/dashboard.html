@@ -51,32 +51,25 @@
     <a href="/scraper" class="small text-decoration-none fw-semibold">Open Full Builder &rarr;</a>
   </div>
   <div class="p-3">
-    <div class="row g-3">
-      <div class="col-md-4">
-        <a href="/scraper?preset=library" class="text-decoration-none text-dark d-block preset-tile h-100">
+    <div class="row g-2">
+      {% for key, p in presets.items() %}
+      <div class="col-6 col-md-4 col-xl-3">
+        <a href="/scraper?preset={{ key }}" class="text-decoration-none text-dark d-block preset-tile h-100">
           <div class="d-flex align-items-center gap-2 mb-1">
-            <span class="badge bg-success-subtle text-success"><i class="bi bi-book-half"></i></span>
-            <span class="fw-bold">Self-Study / Seating Libraries</span>
+            <span class="badge bg-success-subtle text-success"><i class="bi {{ p.icon }}"></i></span>
+            <span class="fw-bold small">{{ p.label }}</span>
           </div>
-          <div class="small text-muted">Deep scrape libraries, study halls &amp; reading rooms with phone &amp; WhatsApp.</div>
+          <div class="text-muted" style="font-size:11px">{{ p.desc }}</div>
         </a>
       </div>
-      <div class="col-md-4">
-        <a href="/scraper?preset=offset" class="text-decoration-none text-dark d-block preset-tile h-100">
-          <div class="d-flex align-items-center gap-2 mb-1">
-            <span class="badge bg-primary-subtle text-primary"><i class="bi bi-printer-fill"></i></span>
-            <span class="fw-bold">Offset Printing &amp; Signage</span>
-          </div>
-          <div class="small text-muted">Offset presses, book binders, flex &amp; digital printers across any region.</div>
-        </a>
-      </div>
-      <div class="col-md-4">
+      {% endfor %}
+      <div class="col-6 col-md-4 col-xl-3">
         <a href="/scraper?preset=custom" class="text-decoration-none text-dark d-block preset-tile h-100">
           <div class="d-flex align-items-center gap-2 mb-1">
             <span class="badge bg-dark-subtle text-dark"><i class="bi bi-sliders"></i></span>
-            <span class="fw-bold">Custom B2B Industry</span>
+            <span class="fw-bold small">Custom</span>
           </div>
-          <div class="small text-muted">Target any niche worldwide with custom keywords &amp; deep area coverage.</div>
+          <div class="text-muted" style="font-size:11px">Any custom niche &amp; auto-keywords</div>
         </a>
       </div>
     </div>
@@ -150,6 +143,6 @@ async function loadDashboard() {
 }
 function onGlobalRefresh() { loadDashboard(); }
 loadDashboard();
-setInterval(loadDashboard, 6000);
+setInterval(() => { if (!document.hidden) loadDashboard(); }, 15000);
 </script>
 {% endblock %}

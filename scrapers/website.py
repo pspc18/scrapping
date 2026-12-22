@@ -21,7 +21,7 @@ def _get(url):
     try:
         r = requests.get(url, headers=HEADERS, timeout=6, allow_redirects=True)
         if r.ok and "text/html" in r.headers.get("content-type", "text/html"):
-            return r.text[:800_000]
+            return r.text[:250_000]
     except requests.RequestException:
         pass
     return ""
@@ -56,16 +56,17 @@ def crawl(website):
         if len(pages) >= 3:
             break
 
-    texts = [html] + [_get(p) for p in pages[1:]]
-    for t in texts:
-        if not t:
-            continue
+    parsed = [(html, soup)]
+    for p in pages[1:]:
+        sub_html = _get(p)
+        if sub_html:
+            parsed.append((sub_html, BeautifulSoup(sub_html, "html.parser")))
+    for t, s in parsed:
         out["whatsapp"] += whatsapp_from_text(t)
         for e in EMAIL_RE.findall(t):
             e = e.strip(".").lower()
             if not any(b in e for b in BAD_EMAIL_HINTS):
                 out["emails"].append(e)
-        s = BeautifulSoup(t, "html.parser")
         for a in s.select('a[href^="tel:"]'):
             out["phones"].append(a["href"][4:])
     for k in out:

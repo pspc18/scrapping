@@ -10,6 +10,17 @@
 {% endblock %}
 
 {% block content %}
+<!-- Quick Business Type Pill Bar -->
+<div class="saas-card p-2 mb-3">
+  <div class="d-flex align-items-center gap-2 overflow-auto flex-nowrap pb-1" id="typePillsBar">
+    <span class="small fw-semibold text-muted px-2 text-nowrap"><i class="bi bi-building me-1"></i>Type:</span>
+    <button class="btn btn-sm btn-brand text-nowrap type-pill active" data-type="">All Types <span class="badge bg-light text-dark ms-1" id="cntAll">0</span></button>
+    {% for k, p in presets.items() %}
+    <button class="btn btn-sm btn-light border text-nowrap type-pill" data-type="{{ k }}">{{ p.label }} <span class="badge bg-warning-subtle text-dark ms-1" id="cnt_{{ k }}">0</span></button>
+    {% endfor %}
+  </div>
+</div>
+
 <div class="saas-card mb-3">
   <div class="saas-card-header">
     <h6><i class="bi bi-funnel me-1"></i> Filters &amp; Search</h6>
@@ -171,7 +182,30 @@ async function loadFilters() {
     `<option value="${esc(b.id)}">${esc(b.name)} (${b.count})</option>`).join('');
   if (bCur) bSel.value = bCur;
   fillSelect($('fSource'), d.sources || [], 'All sources');
+  if (d.category_counts) {
+    let sum = 0;
+    for (const [k, cnt] of Object.entries(d.category_counts)) {
+      sum += cnt;
+      if ($('cnt_' + k)) $('cnt_' + k).textContent = cnt.toLocaleString();
+    }
+    if ($('cntAll')) $('cntAll').textContent = sum.toLocaleString();
+  }
 }
+
+function syncTypePills() {
+  const cur = $('fBType').value;
+  document.querySelectorAll('.type-pill').forEach(btn => {
+    const active = btn.dataset.type === cur;
+    btn.classList.toggle('btn-brand', active);
+    btn.classList.toggle('btn-light', !active);
+    btn.classList.toggle('border', !active);
+  });
+}
+document.querySelectorAll('.type-pill').forEach(btn => btn.onclick = () => {
+  $('fBType').value = btn.dataset.type;
+  syncTypePills();
+  reload();
+});
 
 async function loadLeads() {
   const p = filterParams();
@@ -245,7 +279,7 @@ async function loadLeads() {
   $('btnXlsx').href = $('btnXlsxMob').href = '/api/export?format=xlsx&' + qs;
 }
 
-const reload = () => { page = 1; loadLeads(); };
+const reload = () => { page = 1; syncTypePills(); loadLeads(); };
 ['fBatch','fBType','fStatus','fWa','fSource','fSort','fPhone','fEmail','perPage'].forEach(id => $(id).onchange = reload);
 let qT;
 ['fCountry','fState','fDistrict','fCity','fQ'].forEach(id => $(id).oninput = () => { clearTimeout(qT); qT = setTimeout(reload, 350); });

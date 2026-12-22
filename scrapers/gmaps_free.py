@@ -23,8 +23,21 @@ _IN_PIN_RE = re.compile(r"\b(\d{6})\b")
 
 
 def _launch_browser(pw):
-    """Launch installed Chrome or Edge in headless mode, falling back to default Chromium."""
-    args = ["--disable-blink-features=AutomationControlled", "--no-sandbox"]
+    """Launch installed Chrome or Edge in low-CPU headless mode, falling back to Chromium."""
+    args = [
+        "--disable-blink-features=AutomationControlled",
+        "--no-sandbox",
+        "--disable-dev-shm-usage",
+        "--disable-gpu",
+        "--disable-software-rasterizer",
+        "--disable-extensions",
+        "--disable-background-networking",
+        "--disable-default-apps",
+        "--disable-sync",
+        "--mute-audio",
+        "--no-first-run",
+        "--renderer-process-limit=2",
+    ]
     for ch in ("chrome", "msedge", None):
         try:
             kw = {"headless": True, "args": args}
@@ -109,13 +122,17 @@ class FreeGMapsSession:
                 "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
             ),
         )
-        # Block heavy assets (images, fonts, media) for 2-3x faster loading & lower bandwidth
-        self._context.route(
-            "**/*",
-            lambda route: route.abort()
-            if route.request.resource_type in ("image", "media", "font")
-            else route.continue_(),
-        )
+        # Block heavy assets & telemetry scripts to cut CPU and bandwidth by 60%+
+        def _route_filter(route):
+            req = route.request
+            if req.resource_type in ("image", "media", "font"):
+                return route.abort()
+            u = req.url
+            if any(x in u for x in ("/log?", "google-analytics.com", "googletagmanager.com", "doubleclick.net", "youtube.com")):
+                return route.abort()
+            return route.continue_()
+
+        self._context.route("**/*", _route_filter)
         self._page = self._context.new_page()
         return self
 
@@ -145,7 +162,7 @@ class FreeGMapsSession:
                 self._page.mouse.wheel(0, 1400)
             except Exception:
                 break
-            self._page.wait_for_timeout(950)
+            self._page.wait_for_timeout(1150)
             if self._page.locator("text=You've reached the end of the list").count():
                 break
             count = self._page.locator('a[href*="/maps/place/"]').count()
@@ -170,7 +187,7 @@ class FreeGMapsSession:
                     return True
                 if expected_name and cur and expected_name.lower()[:12] in cur.lower():
                     return True
-            self._page.wait_for_timeout(120)
+            self._page.wait_for_timeout(250)
         return False
 
     def search(self, query, country_name, country_code, state=None, district=None, city=None,
@@ -246,7 +263,7 @@ class FreeGMapsSession:
                         yield lead
                 except Exception:
                     continue
-            time.sleep(random.uniform(0.25, 0.55))
+            time.sleep(random.uniform(0.5, 0.9))
 
     def _scrape_detail_page(self, sid, fallback_name, country_name, country_code, state, district, city, fallback_url=None):
         page = self._page

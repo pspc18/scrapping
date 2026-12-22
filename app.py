@@ -202,6 +202,13 @@ def api_filters():
         ],
         "sources": [r["source"] for r in sources],
         "statuses": st_list,
+        "category_counts": {
+            k: local_store.count_local_pre_leads(
+                "WHERE deleted_at IS NULL AND (COALESCE(notes,'') LIKE ? OR COALESCE(raw_text,'') LIKE ?)",
+                [f"%Type: {k}%", f"%Type: {k}%"],
+            )
+            for k in config.BUSINESS_PRESETS
+        },
     })
 
 

@@ -84,7 +84,9 @@ DEFAULT_KEYWORDS = [
 
 BUSINESS_PRESETS = {
     "library": {
-        "label": "Library (Dept: Library)",
+        "label": "Library",
+        "icon": "bi-book-half",
+        "desc": "Self-study libraries & reading rooms",
         "keywords": [
             "self study library",
             "seating library",
@@ -95,7 +97,9 @@ BUSINESS_PRESETS = {
         ],
     },
     "coaching": {
-        "label": "Coaching / Institute (Dept: Coaching)",
+        "label": "Coaching",
+        "icon": "bi-mortarboard-fill",
+        "desc": "Institutes, tuition & exam prep",
         "keywords": [
             "coaching institute",
             "tuition classes",
@@ -106,7 +110,9 @@ BUSINESS_PRESETS = {
         ],
     },
     "school": {
-        "label": "School (Dept: School)",
+        "label": "School",
+        "icon": "bi-building-fill",
+        "desc": "CBSE, public & play schools",
         "keywords": [
             "CBSE school",
             "public school",
@@ -117,7 +123,9 @@ BUSINESS_PRESETS = {
         ],
     },
     "hostel": {
-        "label": "Hostel / PG (Dept: Hostel)",
+        "label": "Hostel",
+        "icon": "bi-house-door-fill",
+        "desc": "Boys/girls hostels & PG stays",
         "keywords": [
             "boys hostel",
             "girls hostel",
@@ -127,7 +135,9 @@ BUSINESS_PRESETS = {
         ],
     },
     "clinic": {
-        "label": "Clinic / Hospital (Dept: Clinic)",
+        "label": "Clinic",
+        "icon": "bi-hospital-fill",
+        "desc": "Medical, dental & hospitals",
         "keywords": [
             "medical clinic",
             "multispeciality hospital",
@@ -138,7 +148,9 @@ BUSINESS_PRESETS = {
         ],
     },
     "website": {
-        "label": "Website Prospects (Dept: Website)",
+        "label": "Website",
+        "icon": "bi-globe2",
+        "desc": "Agencies, boutiques & showrooms",
         "keywords": [
             "travel agency",
             "real estate agency",
@@ -149,7 +161,9 @@ BUSINESS_PRESETS = {
         ],
     },
     "crm": {
-        "label": "CRM Prospects (Dept: CRM)",
+        "label": "CRM",
+        "icon": "bi-diagram-3-fill",
+        "desc": "Builders, dealers & consultants",
         "keywords": [
             "real estate builder",
             "education consultancy",
@@ -160,7 +174,9 @@ BUSINESS_PRESETS = {
         ],
     },
     "offset": {
-        "label": "Offset Printing, Binders & Signage (Dept: Custom)",
+        "label": "Offset / Print",
+        "icon": "bi-printer-fill",
+        "desc": "Offset press, binders & signage",
         "keywords": [
             "offset printing press",
             "book binding and printing",

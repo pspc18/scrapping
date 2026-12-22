@@ -170,7 +170,7 @@ if ($('btnSyncNow')) $('btnSyncNow').onclick = () => doSyncPush($('btnSyncNow'))
 if ($('mbSyncBtn')) $('mbSyncBtn').onclick = () => doSyncPush($('mbSyncBtn'));
 if ($('btnPullCrm')) $('btnPullCrm').onclick = () => doSyncPull($('btnPullCrm'));
 refreshGlobalBadges();
-setInterval(refreshGlobalBadges, 6000);
+setInterval(() => { if (!document.hidden) refreshGlobalBadges(); }, 15000);
 </script>
 {% block scripts %}{% endblock %}
 </body>

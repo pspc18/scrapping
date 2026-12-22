@@ -8,30 +8,32 @@
 <div class="row g-3">
   <div class="col-lg-8">
     <div class="saas-card p-3 p-md-4">
-      <h6 class="fw-bold mb-3"><i class="bi bi-briefcase me-1 text-success"></i> 1. Business Category</h6>
+      <h6 class="fw-bold mb-3"><i class="bi bi-briefcase me-1 text-success"></i> 1. Business Category <span class="badge bg-success-subtle text-success ms-2" id="kwAutoBadge">Auto-keywords</span></h6>
       <div class="row g-2 mb-3">
-        <div class="col-md-4">
-          <div class="preset-tile active" data-preset="library">
-            <div class="fw-bold small">Self-Study Libraries</div>
-            <div class="text-muted" style="font-size:11px">Libraries, reading rooms</div>
+        {% for key, p in presets.items() %}
+        <div class="col-6 col-md-4 col-xl-3">
+          <div class="preset-tile h-100" data-preset="{{ key }}">
+            <div class="d-flex align-items-center gap-2">
+              <i class="bi {{ p.icon }} text-success"></i>
+              <span class="fw-bold small">{{ p.label }}</span>
+            </div>
+            <div class="text-muted mt-1" style="font-size:11px">{{ p.desc }}</div>
           </div>
         </div>
-        <div class="col-md-4">
-          <div class="preset-tile" data-preset="offset">
-            <div class="fw-bold small">Offset &amp; Printing</div>
-            <div class="text-muted" style="font-size:11px">Printers, binders, signage</div>
-          </div>
-        </div>
-        <div class="col-md-4">
-          <div class="preset-tile" data-preset="custom">
-            <div class="fw-bold small">Custom Industry</div>
-            <div class="text-muted" style="font-size:11px">Any custom niche</div>
+        {% endfor %}
+        <div class="col-6 col-md-4 col-xl-3">
+          <div class="preset-tile h-100" data-preset="custom">
+            <div class="d-flex align-items-center gap-2">
+              <i class="bi bi-sliders text-dark"></i>
+              <span class="fw-bold small">Custom</span>
+            </div>
+            <div class="text-muted mt-1" style="font-size:11px">Any custom business type</div>
           </div>
         </div>
       </div>
       <div class="mb-3 d-none" id="customBTypeWrap">
-        <label class="form-label small fw-semibold">Custom Category Name</label>
-        <input id="sCustomBType" class="form-control form-control-sm" placeholder="e.g. coaching, gyms, clinics">
+        <label class="form-label small fw-semibold">Custom Category Name <span class="text-muted fw-normal">(auto-generates keywords as you type)</span></label>
+        <input id="sCustomBType" class="form-control form-control-sm" placeholder="e.g. gym, salon, restaurant, solar">
       </div>
 
       <hr>
@@ -133,14 +135,36 @@
 const PRESETS = {{ presets | tojson_safe | safe }};
 let selectedPreset = new URLSearchParams(location.search).get('preset') || 'library';
 let countries = [];
+let kwManuallyEdited = false;
+
+function updateKwBadge(kws) {
+  const n = kws.filter(Boolean).length;
+  $('kwAutoBadge').textContent = `Auto-set ${n} keywords`;
+}
 
 function applyPreset(p) {
   selectedPreset = p;
+  kwManuallyEdited = false;
   document.querySelectorAll('.preset-tile').forEach(el => el.classList.toggle('active', el.dataset.preset === p));
   $('customBTypeWrap').classList.toggle('d-none', p !== 'custom');
-  if (PRESETS[p]) $('sKeywords').value = PRESETS[p].keywords.join('\n');
-  else if (p === 'custom') $('sKeywords').value = '';
+  if (PRESETS[p]) {
+    $('sKeywords').value = PRESETS[p].keywords.join('\n');
+    updateKwBadge(PRESETS[p].keywords);
+  } else if (p === 'custom') {
+    const val = $('sCustomBType').value.trim();
+    const kws = val ? [val, `best ${val}`, `${val} centre`, `${val} service`] : [];
+    $('sKeywords').value = kws.join('\n');
+    updateKwBadge(kws);
+  }
 }
+$('sKeywords').addEventListener('input', () => { kwManuallyEdited = true; });
+$('sCustomBType').addEventListener('input', () => {
+  if (selectedPreset !== 'custom' || kwManuallyEdited) return;
+  const val = $('sCustomBType').value.trim();
+  const kws = val ? [val, `best ${val}`, `${val} centre`, `${val} service`] : [];
+  $('sKeywords').value = kws.join('\n');
+  updateKwBadge(kws);
+});
 document.querySelectorAll('.preset-tile').forEach(el => el.onclick = () => applyPreset(el.dataset.preset));
 applyPreset(selectedPreset);
 
